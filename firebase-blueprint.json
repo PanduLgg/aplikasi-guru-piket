@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "students": {
+      "title": "Students",
+      "description": "Daftar Siswa SMK EKONOMIKA DEPOK",
+      "properties": {
+        "nis": { "type": "string" },
+        "name": { "type": "string" },
+        "classId": { "type": "string" },
+        "className": { "type": "string" },
+        "gender": { "type": "string" }
+      },
+      "required": ["nis", "name", "classId", "className"]
+    },
+    "classes": {
+      "title": "Classes",
+      "description": "Daftar Kelas di SMK EKONOMIKA DEPOK",
+      "properties": {
+        "name": { "type": "string" },
+        "grade": { "type": "string" },
+        "department": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "teachers": {
+      "title": "Teachers",
+      "description": "Daftar Guru SMK EKONOMIKA DEPOK",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "subject": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "attendance": {
+      "title": "Attendance Records",
+      "description": "Catatan Absensi Siswa Harian",
+      "properties": {
+        "date": { "type": "string" },
+        "classId": { "type": "string" },
+        "className": { "type": "string" },
+        "records": { "type": "array" },
+        "piketTeacher": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["date", "classId", "className", "records"]
+    },
+    "permits": {
+      "title": "KBM Permits",
+      "description": "Izin Dispen & Pulang Siswa Saat KBM",
+      "properties": {
+        "date": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "type": { "type": "string" },
+        "reason": { "type": "string" },
+        "timeOut": { "type": "string" },
+        "timeIn": { "type": "string" },
+        "status": { "type": "string" },
+        "approvedBy": { "type": "string" }
+      },
+      "required": ["date", "studentName", "className", "type", "reason"]
+    },
+    "absentTeachers": {
+      "title": "Absent Teachers",
+      "description": "Catatan Guru Tidak Hadir",
+      "properties": {
+        "date": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "subject": { "type": "string" },
+        "className": { "type": "string" },
+        "reason": { "type": "string" },
+        "hasReplacementTask": { "type": "boolean" },
+        "taskDetail": { "type": "string" }
+      },
+      "required": ["date", "teacherName", "subject", "className", "reason"]
+    }
+  }
+}
