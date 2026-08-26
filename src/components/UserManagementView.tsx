@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserAccount, UserRole } from '../types';
+import { Pagination } from './Pagination';
 import { 
   Users, 
   UserPlus, 
@@ -51,6 +52,21 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({ users, c
       u.username.toLowerCase().includes(term)
     );
   });
+
+  // Pagination State
+  const [userPage, setUserPage] = useState(1);
+  const [userItemsPerPage, setUserItemsPerPage] = useState(25);
+
+  useEffect(() => {
+    setUserPage(1);
+  }, [searchTerm]);
+
+  const paginatedUsers = React.useMemo(() => {
+    const start = (userPage - 1) * userItemsPerPage;
+    return filteredUsers.slice(start, start + userItemsPerPage);
+  }, [filteredUsers, userPage, userItemsPerPage]);
+
+  const userTotalPages = Math.max(1, Math.ceil(filteredUsers.length / userItemsPerPage));
 
   const countSuperAdmin = users.filter((u) => u.role === 'superadmin').length;
   const countGuruPiket = users.filter((u) => u.role === 'guru_piket').length;
@@ -254,7 +270,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({ users, c
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user) => {
+                paginatedUsers.map((user) => {
                   const isCurrent = user.id === currentUser.id;
                   const activeSessions = user.activeSessions || [];
                   return (
@@ -341,6 +357,20 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({ users, c
             </tbody>
           </table>
         </div>
+
+        {/* User Pagination Controls */}
+        <Pagination
+          currentPage={userPage}
+          totalPages={userTotalPages}
+          totalItems={filteredUsers.length}
+          itemsPerPage={userItemsPerPage}
+          onPageChange={setUserPage}
+          onItemsPerPageChange={(newVal) => {
+            setUserItemsPerPage(newVal);
+            setUserPage(1);
+          }}
+          itemLabel="pengguna"
+        />
       </div>
 
       {/* Modal Add/Edit User */}

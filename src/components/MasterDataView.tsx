@@ -33,6 +33,7 @@ import {
 import * as XLSX from 'xlsx';
 import { Student, ClassModel, Teacher, PiketScheduleDay, KBMPeriod, AcademicYearConfig } from '../types';
 import { PIKET_SCHEDULE } from '../data/initialData';
+import { Pagination } from './Pagination';
 import { 
   addStudent, 
   updateStudent,
@@ -45,6 +46,7 @@ import {
   addClass, 
   updateClass,
   deleteClass,
+  deleteBulkClasses,
   updateDaySchedule,
   saveFullSchedule,
   updateAcademicConfig,
@@ -103,8 +105,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   const [editClassGrade, setEditClassGrade] = useState<'X' | 'XI' | 'XII'>('X');
   const [editClassDept, setEditClassDept] = useState('');
 
-  // CSV Import States
-  const [csvType, setCsvType] = useState<'students' | 'teachers'>('students');
+  // CSV/Excel Import States
+  const [csvType, setCsvType] = useState<'students' | 'teachers' | 'classes'>('students');
   const [csvText, setCsvText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -745,7 +747,104 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   // Selection & Bulk Actions State
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [selectedTeacherIds, setSelectedTeacherIds] = useState<string[]>([]);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [classSearchTerm, setClassSearchTerm] = useState('');
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  const filteredAndSortedClasses = React.useMemo(() => {
+    let result = [...classes];
+    if (classSearchTerm.trim()) {
+      const q = classSearchTerm.toLowerCase().trim();
+      result = result.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.grade.toLowerCase().includes(q) ||
+          c.department.toLowerCase().includes(q)
+      );
+    }
+    result.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    return result;
+  }, [classes, classSearchTerm]);
+
+  // Pagination States
+  const [studentPage, setStudentPage] = useState(1);
+  const [studentItemsPerPage, setStudentItemsPerPage] = useState(25);
+
+  const [teacherPage, setTeacherPage] = useState(1);
+  const [teacherItemsPerPage, setTeacherItemsPerPage] = useState(25);
+
+  const [classPage, setClassPage] = useState(1);
+  const [classItemsPerPage, setClassItemsPerPage] = useState(25);
+
+  // Reset page numbers when search / filters change
+  useEffect(() => {
+    setStudentPage(1);
+  }, [studentSearchTerm, studentClassFilter, studentSortField, studentSortOrder]);
+
+  useEffect(() => {
+    setTeacherPage(1);
+  }, [teacherSearchTerm, teacherSortField, teacherSortOrder]);
+
+  useEffect(() => {
+    setClassPage(1);
+  }, [classSearchTerm]);
+
+  // Paginated Collections
+  const paginatedStudents = React.useMemo(() => {
+    const start = (studentPage - 1) * studentItemsPerPage;
+    return filteredAndSortedStudents.slice(start, start + studentItemsPerPage);
+  }, [filteredAndSortedStudents, studentPage, studentItemsPerPage]);
+
+  const studentTotalPages = Math.max(1, Math.ceil(filteredAndSortedStudents.length / studentItemsPerPage));
+
+  const paginatedTeachers = React.useMemo(() => {
+    const start = (teacherPage - 1) * teacherItemsPerPage;
+    return filteredAndSortedTeachers.slice(start, start + teacherItemsPerPage);
+  }, [filteredAndSortedTeachers, teacherPage, teacherItemsPerPage]);
+
+  const teacherTotalPages = Math.max(1, Math.ceil(filteredAndSortedTeachers.length / teacherItemsPerPage));
+
+  const paginatedClasses = React.useMemo(() => {
+    const start = (classPage - 1) * classItemsPerPage;
+    return filteredAndSortedClasses.slice(start, start + classItemsPerPage);
+  }, [filteredAndSortedClasses, classPage, classItemsPerPage]);
+
+  const classTotalPages = Math.max(1, Math.ceil(filteredAndSortedClasses.length / classItemsPerPage));
+
+  // Class Bulk Selection Handlers
+  const handleToggleSelectClass = (id: string) => {
+    setSelectedClassIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAllClasses = () => {
+    const visibleIds = filteredAndSortedClasses.map((c) => c.id);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedClassIds.includes(id));
+    if (allVisibleSelected) {
+      setSelectedClassIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedClassIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleBulkDeleteClasses = async () => {
+    if (selectedClassIds.length === 0) return;
+    const count = selectedClassIds.length;
+    if (!confirm(`Apakah Anda yakin ingin menghapus ${count} data kelas terpilih? Tindakan ini tidak dapat dibatalkan.`)) {
+      return;
+    }
+    try {
+      setIsBulkDeleting(true);
+      await deleteBulkClasses(selectedClassIds);
+      setSelectedClassIds([]);
+    } catch (err) {
+      console.error('Error deleting bulk classes:', err);
+      alert('Gagal menghapus data kelas terpilih.');
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
 
   // Student Bulk Selection Handlers
   const handleToggleSelectStudent = (id: string) => {
@@ -814,6 +913,47 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       alert('Gagal menghapus data guru terpilih.');
     } finally {
       setIsBulkDeleting(false);
+    }
+  };
+
+  // Single Item Delete Handlers
+  const handleDeleteSingleStudent = async (student: Student) => {
+    if (!confirm(`Apakah Anda yakin ingin menghapus data siswa "${student.name}" (NIS: ${student.nis})?`)) {
+      return;
+    }
+    try {
+      await deleteStudent(student.id);
+      setSelectedStudentIds((prev) => prev.filter((id) => id !== student.id));
+    } catch (err) {
+      console.error('Error deleting student:', err);
+      alert('Gagal menghapus data siswa.');
+    }
+  };
+
+  const handleDeleteSingleTeacher = async (teacher: Teacher) => {
+    if (!confirm(`Apakah Anda yakin ingin menghapus data guru "${teacher.name}"?`)) {
+      return;
+    }
+    try {
+      await deleteTeacher(teacher.id);
+      setSelectedTeacherIds((prev) => prev.filter((id) => id !== teacher.id));
+    } catch (err) {
+      console.error('Error deleting teacher:', err);
+      alert('Gagal menghapus data guru.');
+    }
+  };
+
+  const handleDeleteSingleClass = async (cls: ClassModel) => {
+    const studentCount = students.filter((s) => s.classId === cls.id || s.className === cls.name).length;
+    const confirmMsg = studentCount > 0
+      ? `Kelas "${cls.name}" memiliki ${studentCount} siswa terdaftar. Apakah Anda yakin ingin menghapus kelas ini?`
+      : `Apakah Anda yakin ingin menghapus kelas "${cls.name}"?`;
+    if (!confirm(confirmMsg)) return;
+    try {
+      await deleteClass(cls.id);
+    } catch (err) {
+      console.error('Error deleting class:', err);
+      alert('Gagal menghapus data kelas.');
     }
   };
 
@@ -993,10 +1133,48 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     }
   };
 
+  // Download Excel (.xlsx) Templates
+  const downloadStudentXLSXTemplate = () => {
+    const data = [
+      { 'NIS': '26271020', 'Nama Siswa': 'Ahmad Subarkah', 'Nama Kelas': 'X AKL 1', 'Jenis Kelamin (L/P)': 'L' },
+      { 'NIS': '26271021', 'Nama Siswa': 'Bunga Lestari', 'Nama Kelas': 'X DKV 1', 'Jenis Kelamin (L/P)': 'P' },
+      { 'NIS': '26271022', 'Nama Siswa': 'Citra Dewi', 'Nama Kelas': 'XI AKL 2', 'Jenis Kelamin (L/P)': 'P' }
+    ];
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template Siswa');
+    XLSX.writeFile(wb, 'Template_Import_Siswa_SMK_Ekonomika.xlsx');
+  };
+
+  const downloadTeacherXLSXTemplate = () => {
+    const data = [
+      { 'Kode Guru': 'G01', 'Nama Guru': 'Dantri Anjani, S.Hum.', 'Mata Pelajaran': 'Bahasa Indonesia' },
+      { 'Kode Guru': 'G02', 'Nama Guru': 'Pano Sanusi, S.Pd.I.', 'Mata Pelajaran': 'Pendidikan Agama Islam' },
+      { 'Kode Guru': 'G03', 'Nama Guru': 'Budi Santoso, M.Pd.', 'Mata Pelajaran': 'Matematika' }
+    ];
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template Guru');
+    XLSX.writeFile(wb, 'Template_Import_Guru_SMK_Ekonomika.xlsx');
+  };
+
+  const downloadClassXLSXTemplate = () => {
+    const data = [
+      { 'Nama Kelas': 'X AKL 1', 'Tingkat': 'X', 'Jurusan': 'AKL' },
+      { 'Nama Kelas': 'X DKV 1', 'Tingkat': 'X', 'Jurusan': 'DKV' },
+      { 'Nama Kelas': 'XI AKL 1', 'Tingkat': 'XI', 'Jurusan': 'AKL' },
+      { 'Nama Kelas': 'XII BD 1', 'Tingkat': 'XII', 'Jurusan': 'BD' }
+    ];
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template Kelas');
+    XLSX.writeFile(wb, 'Template_Import_Kelas_SMK_Ekonomika.xlsx');
+  };
+
   // Download CSV Templates
   const downloadStudentCSVTemplate = () => {
     const header = "NIS,Nama Siswa,Nama Kelas,Jenis Kelamin (L/P)\n";
-    const sample = "26271020,Ahmad Subarkah,X AKL,L\n26271021,Bunga Lestari,X DKV,P\n";
+    const sample = "26271020,Ahmad Subarkah,X AKL 1,L\n26271021,Bunga Lestari,X DKV 1,P\n26271022,Citra Dewi,XI AKL 2,P\n";
     const blob = new Blob([header + sample], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1009,7 +1187,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
   const downloadTeacherCSVTemplate = () => {
     const header = "Kode,Nama Guru,Mata Pelajaran\n";
-    const sample = "1,Dantri Anjani, S.Hum.,Bahasa Indonesia\n2,Pano Sanusi, S.Pd.I.,Pendidikan Agama Islam\n";
+    const sample = "G01,Dantri Anjani S.Hum.,Bahasa Indonesia\nG02,Pano Sanusi S.Pd.I.,Pendidikan Agama Islam\nG03,Budi Santoso M.Pd.,Matematika\n";
     const blob = new Blob([header + sample], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1020,23 +1198,76 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     document.body.removeChild(link);
   };
 
-  // Handle File Upload for CSV
+  const downloadClassCSVTemplate = () => {
+    const header = "Nama Kelas,Tingkat (X/XI/XII),Jurusan\n";
+    const sample = "X AKL 1,X,AKL\nX DKV 1,X,DKV\nXI AKL 1,XI,AKL\nXII BD 1,XII,BD\n";
+    const blob = new Blob([header + sample], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'Template_Import_Kelas_SMK_Ekonomika.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Handle File Upload for CSV / Excel (.xlsx, .xls)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      setCsvText(content);
-    };
-    reader.readAsText(file);
+    const fileName = file.name.toLowerCase();
+    const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls');
+
+    if (isExcel) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const buffer = event.target?.result as ArrayBuffer;
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const csv = XLSX.utils.sheet_to_csv(worksheet);
+          setCsvText(csv);
+        } catch (err) {
+          console.error('Error reading Excel file:', err);
+          alert('Gagal membaca file Excel. Pastikan file berformat .xlsx atau .xls yang valid.');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const content = event.target?.result as string;
+        setCsvText(content);
+      };
+      reader.readAsText(file);
+    }
   };
 
-  // Process CSV Import into Firestore
+  const parseCSVRow = (line: string): string[] => {
+    const cols: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        inQuotes = !inQuotes;
+      } else if (char === ',' && !inQuotes) {
+        cols.push(current.trim().replace(/^"|"$/g, '').trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    cols.push(current.trim().replace(/^"|"$/g, '').trim());
+    return cols;
+  };
+
+  // Process CSV/Excel Import into Firestore
   const handleProcessCSVImport = async () => {
     if (!csvText.trim()) {
-      alert('Teks atau file CSV kosong!');
+      alert('Teks atau file data import masih kosong!');
       return;
     }
 
@@ -1044,43 +1275,70 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     setImportStatus(null);
 
     try {
-      const lines = csvText.trim().split('\n');
+      const cleanText = csvText.replace(/\r/g, '').trim();
+      const rawLines = cleanText.split('\n');
       let successCount = 0;
 
-      if (csvType === 'students') {
-        // Line format: NIS, Nama, Nama Kelas, Gender
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (!line) continue;
-          const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-          if (cols.length >= 3) {
-            const nis = cols[0];
-            const name = cols[1];
-            const className = cols[2];
-            const gender = (cols[3] || 'L').toUpperCase() === 'P' ? 'P' : 'L';
+      // Keep track of newly created classes during student import
+      const existingClassesMap: Record<string, string> = {};
+      classes.forEach((c) => {
+        if (c.name) {
+          existingClassesMap[c.name.toLowerCase().trim()] = c.id;
+        }
+      });
 
-            // Find or associate classId
-            const foundClass = classes.find((c) => c.name.toLowerCase() === className.toLowerCase());
-            const classId = foundClass ? foundClass.id : 'cls-x-akl';
+      if (csvType === 'students') {
+        for (let i = 1; i < rawLines.length; i++) {
+          const line = rawLines[i].trim();
+          if (!line) continue;
+          const cols = parseCSVRow(line);
+          if (cols.length >= 2 && cols[1]) {
+            const nis = cols[0] || `NIS${String(Date.now() + i).slice(-6)}`;
+            const name = cols[1];
+            const className = cols[2] || 'X AKL 1';
+            const gender = (cols[3] || 'L').toUpperCase().startsWith('P') ? 'P' : 'L';
+
+            let classId = existingClassesMap[className.toLowerCase().trim()];
+
+            if (!classId && className) {
+              let grade: 'X' | 'XI' | 'XII' = 'X';
+              if (className.toUpperCase().startsWith('XII')) grade = 'XII';
+              else if (className.toUpperCase().startsWith('XI')) grade = 'XI';
+
+              const deptMatch = className.split(' ')[1] || 'AKL';
+              try {
+                const createdId = await addClass({
+                  name: className,
+                  grade,
+                  department: deptMatch
+                });
+                if (createdId) {
+                  classId = createdId;
+                  existingClassesMap[className.toLowerCase().trim()] = createdId;
+                }
+              } catch {
+                classId = 'cls-x-akl';
+              }
+            }
 
             await addStudent({
               nis,
               name,
-              classId,
+              classId: classId || 'cls-x-akl',
               className,
               gender
             });
             successCount++;
           }
         }
-      } else {
-        // Teacher format: Kode, Nama, Subject
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i].trim();
+        setImportStatus(`Berhasil mengimpor ${successCount} data SISWA ke Cloud Firestore Database!`);
+      } else if (csvType === 'teachers') {
+        for (let i = 1; i < rawLines.length; i++) {
+          const line = rawLines[i].trim();
           if (!line) continue;
-          const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-          if (cols.length >= 2) {
-            const code = cols[0] || String(i);
+          const cols = parseCSVRow(line);
+          if (cols.length >= 2 && cols[1]) {
+            const code = cols[0] || `G${String(i).padStart(2, '0')}`;
             const name = cols[1];
             const subject = cols[2] || 'Mata Pelajaran Umum';
 
@@ -1092,13 +1350,43 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             successCount++;
           }
         }
+        setImportStatus(`Berhasil mengimpor ${successCount} data GURU ke Cloud Firestore Database!`);
+      } else if (csvType === 'classes') {
+        for (let i = 1; i < rawLines.length; i++) {
+          const line = rawLines[i].trim();
+          if (!line) continue;
+          const cols = parseCSVRow(line);
+          if (cols.length >= 1 && cols[0]) {
+            const name = cols[0];
+            let gradeInput = (cols[1] || '').toUpperCase();
+            let grade: 'X' | 'XI' | 'XII' = 'X';
+            if (gradeInput === 'XII' || name.toUpperCase().startsWith('XII')) grade = 'XII';
+            else if (gradeInput === 'XI' || name.toUpperCase().startsWith('XI')) grade = 'XI';
+
+            let dept = cols[2] || '';
+            if (!dept) {
+              const parts = name.split(' ');
+              dept = parts.length > 1 ? parts[1] : 'AKL';
+            }
+
+            const createdId = await addClass({
+              name,
+              grade,
+              department: dept
+            });
+            if (createdId) {
+              existingClassesMap[name.toLowerCase().trim()] = createdId;
+            }
+            successCount++;
+          }
+        }
+        setImportStatus(`Berhasil mengimpor ${successCount} data KELAS ke Cloud Firestore Database!`);
       }
 
-      setImportStatus(`Berhasil mengimpor ${successCount} data ke Cloud Firestore Database!`);
       setCsvText('');
     } catch (err) {
-      console.error('Error importing CSV:', err);
-      setImportStatus('Gagal mengimpor data. Pastikan format CSV sesuai template.');
+      console.error('Error importing data:', err);
+      setImportStatus('Gagal mengimpor data. Pastikan format file atau teks sesuai template.');
     } finally {
       setIsSubmitting(false);
     }
@@ -1492,7 +1780,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredAndSortedStudents.map((s) => {
+                  paginatedStudents.map((s) => {
                     const isSelected = selectedStudentIds.includes(s.id);
                     return (
                       <tr 
@@ -1521,11 +1809,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                               <Pencil className="w-4 h-4" />
                             </button>
                             <button
-                              onClick={() => {
-                                if (confirm(`Apakah Anda yakin ingin menghapus data siswa ${s.name}?`)) {
-                                  deleteStudent(s.id);
-                                }
-                              }}
+                              onClick={() => handleDeleteSingleStudent(s)}
                               className="p-1 text-slate-400 hover:text-rose-600"
                               title="Hapus Siswa"
                             >
@@ -1540,6 +1824,20 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Student Pagination Controls */}
+          <Pagination
+            currentPage={studentPage}
+            totalPages={studentTotalPages}
+            totalItems={filteredAndSortedStudents.length}
+            itemsPerPage={studentItemsPerPage}
+            onPageChange={setStudentPage}
+            onItemsPerPageChange={(newVal) => {
+              setStudentItemsPerPage(newVal);
+              setStudentPage(1);
+            }}
+            itemLabel="siswa"
+          />
         </div>
       )}
 
@@ -1797,7 +2095,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredAndSortedTeachers.map((t) => {
+                  paginatedTeachers.map((t) => {
                     const isSelected = selectedTeacherIds.includes(t.id);
                     return (
                       <tr 
@@ -1825,11 +2123,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                               <Pencil className="w-4 h-4" />
                             </button>
                             <button
-                              onClick={() => {
-                                if (confirm(`Apakah Anda yakin ingin menghapus data guru ${t.name}?`)) {
-                                  deleteTeacher(t.id);
-                                }
-                              }}
+                              onClick={() => handleDeleteSingleTeacher(t)}
                               className="p-1 text-slate-400 hover:text-rose-600"
                               title="Hapus Guru"
                             >
@@ -1844,6 +2138,20 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Teacher Pagination Controls */}
+          <Pagination
+            currentPage={teacherPage}
+            totalPages={teacherTotalPages}
+            totalItems={filteredAndSortedTeachers.length}
+            itemsPerPage={teacherItemsPerPage}
+            onPageChange={setTeacherPage}
+            onItemsPerPageChange={(newVal) => {
+              setTeacherItemsPerPage(newVal);
+              setTeacherPage(1);
+            }}
+            itemLabel="guru"
+          />
         </div>
       )}
 
@@ -1855,7 +2163,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               <h2 className="text-base font-extrabold text-slate-900">Master Data Kelas</h2>
               <p className="text-xs text-slate-500">Struktur rombel (rombongan belajar), jurusan, dan tingkat kelas di SMK Ekonomika Depok.</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleExportClassesExcel}
                 className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
@@ -1872,6 +2180,54 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             </div>
           </div>
 
+          {/* Search & Bulk Action Bar for Classes */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+            {/* Search Input */}
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Cari nama kelas, tingkat, jurusan..."
+                value={classSearchTerm}
+                onChange={(e) => setClassSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-purple-900"
+              />
+            </div>
+
+            {/* Bulk Selection Controls */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleSelectAllClasses}
+                className="px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 font-extrabold text-xs rounded-xl border border-slate-300 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {filteredAndSortedClasses.length > 0 &&
+                filteredAndSortedClasses.every((c) => selectedClassIds.includes(c.id)) ? (
+                  <>
+                    <CheckSquare className="w-4 h-4 text-purple-900" />
+                    <span>Batal Pilih</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-4 h-4 text-slate-400" />
+                    <span>Pilih Semua ({filteredAndSortedClasses.length})</span>
+                  </>
+                )}
+              </button>
+
+              {selectedClassIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBulkDeleteClasses}
+                  disabled={isBulkDeleting}
+                  className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer transition-all animate-fadeIn disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Hapus ({selectedClassIds.length}) Kelas</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           {showClassForm && (
             <form onSubmit={handleAddClass} className="bg-purple-50 p-4 rounded-xl border border-purple-200 space-y-3 text-xs">
@@ -1928,35 +2284,79 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             </form>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {classes.map((cls) => {
-              const count = students.filter((s) => s.classId === cls.id).length;
-              return (
-                <div key={cls.id} className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-                  <div>
-                    <div className="font-extrabold text-slate-900 text-sm">{cls.name}</div>
-                    <div className="text-xs text-slate-500">{count} Siswa Terdaftar</div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => openEditClass(cls)}
-                      className="p-1 text-slate-400 hover:text-purple-700"
-                      title="Edit Data Kelas"
+          {filteredAndSortedClasses.length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-xs font-semibold bg-slate-50 rounded-2xl border border-slate-200">
+              Tidak ada data kelas yang sesuai dengan pencarian.
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                {paginatedClasses.map((cls) => {
+                  const count = students.filter((s) => s.classId === cls.id || s.className === cls.name).length;
+                  const isSelected = selectedClassIds.includes(cls.id);
+                  return (
+                    <div
+                      key={cls.id}
+                      className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                        isSelected
+                          ? 'bg-purple-50/90 border-purple-300 shadow-xs ring-2 ring-purple-500/40'
+                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100/80'
+                      }`}
                     >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => deleteClass(cls.id)}
-                      className="p-1 text-slate-400 hover:text-rose-600"
-                      title="Hapus Kelas"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleSelectClass(cls.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-purple-900 focus:ring-purple-900 cursor-pointer accent-purple-900 shrink-0"
+                        />
+                        <div>
+                          <div className="font-black text-slate-900 text-sm flex items-center gap-1.5">
+                            <span>{cls.name}</span>
+                            <span className="px-1.5 py-0.2 bg-purple-100 text-purple-900 text-[10px] font-black rounded-md">
+                              {cls.grade}
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold text-slate-500 mt-0.5">{count} Siswa Terdaftar</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => openEditClass(cls)}
+                          className="p-1.5 text-slate-400 hover:text-purple-700 hover:bg-purple-100/60 rounded-lg transition-colors cursor-pointer"
+                          title="Edit Data Kelas"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSingleClass(cls)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-100/60 rounded-lg transition-colors cursor-pointer"
+                          title="Hapus Kelas"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Class Pagination Controls */}
+              <Pagination
+                currentPage={classPage}
+                totalPages={classTotalPages}
+                totalItems={filteredAndSortedClasses.length}
+                itemsPerPage={classItemsPerPage}
+                onPageChange={setClassPage}
+                onItemsPerPageChange={(newVal) => {
+                  setClassItemsPerPage(newVal);
+                  setClassPage(1);
+                }}
+                itemLabel="kelas"
+              />
+            </>
+          )}
         </div>
       )}
 
@@ -2083,109 +2483,288 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 4: IMPORT CSV SYSTEM */}
-
+      {/* SUB-TAB 4: IMPORT EXCEL / CSV SYSTEM */}
       {activeSubTab === 'import' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-5">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-6">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> System Input Import Format CSV
+            <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> System Input Impor Massal (Excel & CSV)
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Impor puluhan hingga ratusan data siswa/guru secara otomatis dari file Excel/CSV ke Cloud Firestore Database.
+              Fasilitas impor massal data <strong>Siswa</strong>, <strong>Guru</strong>, dan <strong>Kelas</strong> dari file Excel (.xlsx / .xls) atau CSV langsung ke Cloud Firestore Database.
             </p>
           </div>
 
-          {/* Download Template & Complete Backup Buttons */}
-          <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-emerald-950 uppercase tracking-wider">
-                1. Unduh Template CSV / Complete Master Backup (.xlsx)
+          {/* Section 1: Template Downloads & Backup */}
+          <div className="p-4 bg-emerald-50/90 rounded-2xl border border-emerald-200 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-black text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
+                  <Download className="w-4 h-4 text-emerald-700" /> 1. Unduh Template Format Impor (.xlsx / .csv)
+                </div>
+                <div className="text-xs text-emerald-800 mt-0.5">
+                  Gunakan file template berikut sebagai acuan penulisan data sebelum melakukan impor massal.
+                </div>
               </div>
-              <div className="text-xs text-emerald-800 mt-0.5">
-                Gunakan file template untuk meng-impor data baru, atau unduh seluruh backup database offline (Siswa, Guru, Kelas dalam 1 file Excel).
-              </div>
-            </div>
 
-            <div className="flex flex-wrap gap-2">
               <button
                 onClick={handleExportCompleteBackup}
-                className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-lg border border-emerald-800 shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
                 title="Unduh seluruh database (Siswa, Guru, Kelas) ke dalam 1 file Excel"
               >
-                <Download className="w-4 h-4" /> Backup Master Data (.xlsx)
+                <Download className="w-4 h-4" /> Backup Database (.xlsx)
               </button>
-              <button
-                onClick={downloadStudentCSVTemplate}
-                className="px-3.5 py-2 bg-white hover:bg-emerald-100 text-emerald-900 font-bold text-xs rounded-lg border border-emerald-300 shadow-2xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-4 h-4 text-emerald-600" /> Template Siswa
-              </button>
-              <button
-                onClick={downloadTeacherCSVTemplate}
-                className="px-3.5 py-2 bg-white hover:bg-emerald-100 text-emerald-900 font-bold text-xs rounded-lg border border-emerald-300 shadow-2xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-4 h-4 text-emerald-600" /> Template Guru
-              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              {/* Template Siswa */}
+              <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-2">
+                <div className="text-xs font-extrabold text-slate-900 flex items-center justify-between">
+                  <span>Data Siswa</span>
+                  <span className="px-2 py-0.5 bg-blue-100 text-blue-900 text-[10px] rounded-md font-black">Siswa</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={downloadStudentXLSXTemplate}
+                    className="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={downloadStudentCSVTemplate}
+                    className="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] rounded-lg transition-colors cursor-pointer"
+                  >
+                    .csv
+                  </button>
+                </div>
+              </div>
+
+              {/* Template Guru */}
+              <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-2">
+                <div className="text-xs font-extrabold text-slate-900 flex items-center justify-between">
+                  <span>Data Guru</span>
+                  <span className="px-2 py-0.5 bg-amber-100 text-amber-900 text-[10px] rounded-md font-black">Guru</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={downloadTeacherXLSXTemplate}
+                    className="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={downloadTeacherCSVTemplate}
+                    className="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] rounded-lg transition-colors cursor-pointer"
+                  >
+                    .csv
+                  </button>
+                </div>
+              </div>
+
+              {/* Template Kelas */}
+              <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-2">
+                <div className="text-xs font-extrabold text-slate-900 flex items-center justify-between">
+                  <span>Data Kelas</span>
+                  <span className="px-2 py-0.5 bg-purple-100 text-purple-900 text-[10px] rounded-md font-black">Kelas</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={downloadClassXLSXTemplate}
+                    className="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={downloadClassCSVTemplate}
+                    className="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] rounded-lg transition-colors cursor-pointer"
+                  >
+                    .csv
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-
-          {/* Upload Form */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-4 text-xs font-bold">
-              <span className="text-slate-700">Tipe Data Impor:</span>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="csvType"
-                  value="students"
-                  checked={csvType === 'students'}
-                  onChange={() => setCsvType('students')}
-                  className="text-purple-900"
-                />
-                <span>Data Siswa</span>
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="csvType"
-                  value="teachers"
-                  checked={csvType === 'teachers'}
-                  onChange={() => setCsvType('teachers')}
-                  className="text-purple-900"
-                />
-                <span>Data Guru</span>
-              </label>
+          {/* Section 2: Pilih Tipe Data & Format Visual Preview */}
+          <div className="space-y-3">
+            <div className="text-xs font-black text-slate-800 uppercase tracking-wider">
+              2. Pilih Kategori Data Yang Akan Diimpor
             </div>
 
-            {/* File Input */}
+            <div className="grid grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={() => setCsvType('students')}
+                className={`p-3 rounded-2xl border text-left font-black transition-all cursor-pointer ${
+                  csvType === 'students'
+                    ? 'bg-blue-900 text-white border-blue-900 shadow-md ring-2 ring-blue-500'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span>Data Siswa</span>
+                  <Users className="w-4 h-4 opacity-70" />
+                </div>
+                <div className={`text-[10px] font-medium mt-1 ${csvType === 'students' ? 'text-blue-200' : 'text-slate-500'}`}>
+                  NIS, Nama, Kelas, Gender
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCsvType('teachers')}
+                className={`p-3 rounded-2xl border text-left font-black transition-all cursor-pointer ${
+                  csvType === 'teachers'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md ring-2 ring-amber-400'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span>Data Guru</span>
+                  <UserPlus className="w-4 h-4 opacity-70" />
+                </div>
+                <div className={`text-[10px] font-medium mt-1 ${csvType === 'teachers' ? 'text-amber-950/80' : 'text-slate-500'}`}>
+                  Kode Guru, Nama, Mapel
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCsvType('classes')}
+                className={`p-3 rounded-2xl border text-left font-black transition-all cursor-pointer ${
+                  csvType === 'classes'
+                    ? 'bg-purple-900 text-white border-purple-900 shadow-md ring-2 ring-purple-500'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span>Data Kelas</span>
+                  <BookOpen className="w-4 h-4 opacity-70" />
+                </div>
+                <div className={`text-[10px] font-medium mt-1 ${csvType === 'classes' ? 'text-purple-200' : 'text-slate-500'}`}>
+                  Nama Kelas, Tingkat, Jurusan
+                </div>
+              </button>
+            </div>
+
+            {/* Format Visual Guide Table */}
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                <span>Format Kolom Tabel {csvType === 'students' ? 'Data Siswa' : csvType === 'teachers' ? 'Data Guru' : 'Data Kelas'}:</span>
+                <span className="text-[11px] text-slate-500 font-medium">Header baris ke-1 diabaikan otomatis saat impor</span>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100 font-extrabold text-slate-800 border-b border-slate-200">
+                    {csvType === 'students' && (
+                      <tr>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 1: NIS</th>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 2: Nama Siswa</th>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 3: Nama Kelas</th>
+                        <th className="px-3 py-2">Kolom 4: Jenis Kelamin (L/P)</th>
+                      </tr>
+                    )}
+                    {csvType === 'teachers' && (
+                      <tr>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 1: Kode Guru</th>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 2: Nama Lengkap Guru</th>
+                        <th className="px-3 py-2">Kolom 3: Mata Pelajaran</th>
+                      </tr>
+                    )}
+                    {csvType === 'classes' && (
+                      <tr>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 1: Nama Kelas</th>
+                        <th className="px-3 py-2 border-r border-slate-200">Kolom 2: Tingkat (X/XI/XII)</th>
+                        <th className="px-3 py-2">Kolom 3: Jurusan</th>
+                      </tr>
+                    )}
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {csvType === 'students' && (
+                      <>
+                        <tr>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-mono">26271020</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100">Ahmad Subarkah</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-bold">X AKL 1</td>
+                          <td className="px-3 py-1.5">L</td>
+                        </tr>
+                        <tr>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-mono">26271021</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100">Bunga Lestari</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-bold">X DKV 1</td>
+                          <td className="px-3 py-1.5">P</td>
+                        </tr>
+                      </>
+                    )}
+                    {csvType === 'teachers' && (
+                      <>
+                        <tr>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-mono">G01</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100">Dantri Anjani, S.Hum.</td>
+                          <td className="px-3 py-1.5">Bahasa Indonesia</td>
+                        </tr>
+                        <tr>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-mono">G02</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100">Pano Sanusi, S.Pd.I.</td>
+                          <td className="px-3 py-1.5">Pendidikan Agama Islam</td>
+                        </tr>
+                      </>
+                    )}
+                    {csvType === 'classes' && (
+                      <>
+                        <tr>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-bold">X AKL 1</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100">X</td>
+                          <td className="px-3 py-1.5">AKL</td>
+                        </tr>
+                        <tr>
+                          <td className="px-3 py-1.5 border-r border-slate-100 font-bold">XI DKV 1</td>
+                          <td className="px-3 py-1.5 border-r border-slate-100">XI</td>
+                          <td className="px-3 py-1.5">DKV</td>
+                        </tr>
+                      </>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Upload File & Process */}
+          <div className="space-y-4 pt-2 border-t border-slate-100">
+            <div className="text-xs font-black text-slate-800 uppercase tracking-wider">
+              3. Upload File Excel (.xlsx / .xls) Atau Paste Teks CSV
+            </div>
+
             <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                2. Upload File CSV Atau Paste Teks CSV
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Pilih File Komputer / HP:
               </label>
               <input
                 type="file"
-                accept=".csv,.txt"
+                accept=".xlsx,.xls,.csv,.txt"
                 onChange={handleFileUpload}
-                className="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-purple-100 file:text-purple-900 hover:file:bg-purple-200"
+                className="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-emerald-100 file:text-emerald-950 hover:file:bg-emerald-200 cursor-pointer"
               />
             </div>
 
-            {/* CSV Content Preview Textarea */}
             <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Atau Paste Teks CSV Langsung:
+              </label>
               <textarea
                 rows={5}
-                placeholder="Content CSV akan muncul di sini atau Anda dapat menempelkan (paste) teks CSV langsung..."
+                placeholder={`Hasil pembacaan file Excel/CSV akan muncul di sini...\nAtau Anda dapat menempelkan (paste) teks CSV langsung.`}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
-                className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl font-mono text-xs text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                className="w-full p-3 bg-slate-50 border border-slate-300 rounded-2xl font-mono text-xs text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
               />
             </div>
 
             {importStatus && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-2xl text-xs font-extrabold flex items-center gap-2 animate-fadeIn">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>{importStatus}</span>
               </div>
             )}
@@ -2193,10 +2772,10 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             <button
               onClick={handleProcessCSVImport}
               disabled={isSubmitting || !csvText.trim()}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-98"
             >
-              <Upload className="w-4 h-4" />
-              <span>{isSubmitting ? 'Proses Impor Ke Firestore...' : 'Proses Impor Data CSV'}</span>
+              <Upload className="w-5 h-5" />
+              <span>{isSubmitting ? 'Memproses Impor Ke Cloud Database...' : `Proses Impor Data ${csvType === 'students' ? 'Siswa' : csvType === 'teachers' ? 'Guru' : 'Kelas'} Massal`}</span>
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   FileCheck2, 
   Clock, 
@@ -12,6 +12,7 @@ import {
 import { Student, ClassModel, KBMPermit, UserAccount } from '../types';
 import { addPermit, updatePermitStatus } from '../lib/firebase';
 import { useTodayDate } from '../utils/date';
+import { Pagination } from './Pagination';
 
 interface IzinKBMViewProps {
   students: Student[];
@@ -108,6 +109,21 @@ export const IzinKBMView: React.FC<IzinKBMViewProps> = ({
     p.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     p.className.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  // Pagination State
+  const [permitPage, setPermitPage] = useState(1);
+  const [permitItemsPerPage, setPermitItemsPerPage] = useState(25);
+
+  useEffect(() => {
+    setPermitPage(1);
+  }, [searchTerm]);
+
+  const paginatedPermits = React.useMemo(() => {
+    const start = (permitPage - 1) * permitItemsPerPage;
+    return filteredPermits.slice(start, start + permitItemsPerPage);
+  }, [filteredPermits, permitPage, permitItemsPerPage]);
+
+  const permitTotalPages = Math.max(1, Math.ceil(filteredPermits.length / permitItemsPerPage));
 
   return (
     <div className="space-y-5">
@@ -307,74 +323,90 @@ export const IzinKBMView: React.FC<IzinKBMViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-slate-100 text-slate-700 uppercase text-[11px] font-bold">
-                <tr>
-                  <th className="px-4 py-3 whitespace-nowrap">Nama Siswa</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Kelas</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Jenis Izin</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Jam Out / In</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Alasan</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Status</th>
-                  <th className="px-4 py-3 text-right whitespace-nowrap">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                {filteredPermits.map((p) => {
-                  const isAktif = p.status === 'aktif';
-                  return (
-                    <tr key={p.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-bold text-slate-900">{p.studentName}</td>
-                      <td className="px-4 py-3 font-semibold text-purple-900">{p.className}</td>
-                      <td className="px-4 py-3">
-                        {p.type === 'dispen' && (
-                          <span className="bg-purple-100 text-purple-900 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Dispensasi
-                          </span>
-                        )}
-                        {p.type === 'pulang' && (
-                          <span className="bg-rose-100 text-rose-800 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Izin Pulang
-                          </span>
-                        )}
-                        {p.type === 'keluar_sebentar' && (
-                          <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Keluar Sebentar
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono">
-                        {p.timeOut} {p.timeIn ? `→ ${p.timeIn}` : ''}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 italic">{p.reason}</td>
-                      <td className="px-4 py-3">
-                        {isAktif ? (
-                          <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full text-[11px]">
-                            Sedang Izin
-                          </span>
-                        ) : (
-                          <span className="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full text-[11px]">
-                            Sudah Kembali
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {isAktif && p.type === 'keluar_sebentar' && (
-                          <button
-                            onClick={() => handleMarkReturned(p.id)}
-                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg flex items-center gap-1 shadow-2xs ml-auto"
-                          >
-                            <UserCheck className="w-3.5 h-3.5" />
-                            <span>Tandai Kembali</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="space-y-3">
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="bg-slate-100 text-slate-700 uppercase text-[11px] font-bold">
+                  <tr>
+                    <th className="px-4 py-3 whitespace-nowrap">Nama Siswa</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Kelas</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Jenis Izin</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Jam Out / In</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Alasan</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                  {paginatedPermits.map((p) => {
+                    const isAktif = p.status === 'aktif';
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-bold text-slate-900">{p.studentName}</td>
+                        <td className="px-4 py-3 font-semibold text-purple-900">{p.className}</td>
+                        <td className="px-4 py-3">
+                          {p.type === 'dispen' && (
+                            <span className="bg-purple-100 text-purple-900 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Dispensasi
+                            </span>
+                          )}
+                          {p.type === 'pulang' && (
+                            <span className="bg-rose-100 text-rose-800 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Izin Pulang
+                            </span>
+                          )}
+                          {p.type === 'keluar_sebentar' && (
+                            <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Keluar Sebentar
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono">
+                          {p.timeOut} {p.timeIn ? `→ ${p.timeIn}` : ''}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 italic">{p.reason}</td>
+                        <td className="px-4 py-3">
+                          {isAktif ? (
+                            <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full text-[11px]">
+                              Sedang Izin
+                            </span>
+                          ) : (
+                            <span className="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full text-[11px]">
+                              Sudah Kembali
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {isAktif && p.type === 'keluar_sebentar' && (
+                            <button
+                              onClick={() => handleMarkReturned(p.id)}
+                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg flex items-center gap-1 shadow-2xs ml-auto"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>Tandai Kembali</span>
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Izin KBM Pagination Controls */}
+            <Pagination
+              currentPage={permitPage}
+              totalPages={permitTotalPages}
+              totalItems={filteredPermits.length}
+              itemsPerPage={permitItemsPerPage}
+              onPageChange={setPermitPage}
+              onItemsPerPageChange={(newVal) => {
+                setPermitItemsPerPage(newVal);
+                setPermitPage(1);
+              }}
+              itemLabel="surat izin"
+            />
           </div>
         )}
       </div>

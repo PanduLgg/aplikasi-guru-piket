@@ -6,25 +6,36 @@ import {
   FileText, 
   UserX, 
   Save, 
-  Search,
-  Check,
-  RotateCcw,
-  School,
-  ChevronDown,
-  UserCheck,
-  PlusCircle,
-  Trash2,
-  BookOpen,
-  Calendar,
-  Clock,
-  Sparkles,
-  ShieldCheck,
-  CheckSquare
+  Search, 
+  Check, 
+  RotateCcw, 
+  School, 
+  ChevronDown, 
+  UserCheck, 
+  PlusCircle, 
+  Trash2, 
+  BookOpen, 
+  Calendar, 
+  Clock, 
+  Sparkles, 
+  ShieldCheck, 
+  CheckSquare, 
+  History, 
+  CalendarDays,
+  Lock,
+  ShieldAlert
 } from 'lucide-react';
 import { Student, ClassModel, Teacher, ClassAttendanceDoc, StudentAbsenceRecord, AbsentTeacher, UserAccount, PiketScheduleDay } from '../types';
 import { saveClassAttendance, addAbsentTeacher, deleteAbsentTeacher } from '../lib/firebase';
 import { PIKET_SCHEDULE } from '../data/initialData';
-import { useTodayDate, getTodayDayKey } from '../utils/date';
+import { 
+  useTodayDate, 
+  getTodayDateString,
+  getYesterdayDateString, 
+  getDayKeyFromDateString, 
+  formatIndonesianDate,
+  getRecentDatesList
+} from '../utils/date';
 
 interface AbsensiViewProps {
   students: Student[];
@@ -33,6 +44,7 @@ interface AbsensiViewProps {
   attendance: ClassAttendanceDoc[];
   absentTeachers: AbsentTeacher[];
   initialSelectedClassId?: string;
+  initialSelectedDate?: string;
   currentUser?: UserAccount | null;
   piketSchedule?: Record<string, PiketScheduleDay>;
 }
@@ -44,26 +56,48 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   attendance,
   absentTeachers,
   initialSelectedClassId,
+  initialSelectedDate,
   currentUser,
   piketSchedule
 }) => {
   const [activeTab, setActiveTab] = useState<'siswa' | 'guru'>('siswa');
+
+  const isSuperadmin = currentUser?.role === 'superadmin';
 
   const [selectedClassId, setSelectedClassId] = useState<string>(
     initialSelectedClassId || (classes[0]?.id || '')
   );
 
   const todayStr = useTodayDate();
+  const [selectedDate, setSelectedDate] = useState<string>(
+    isSuperadmin ? (initialSelectedDate || todayStr) : todayStr
+  );
 
-  // Determine today's piket teachers (3 persons)
+  // When initialSelectedDate or initialSelectedClassId prop changes from parent, sync state
+  useEffect(() => {
+    if (isSuperadmin && initialSelectedDate) {
+      setSelectedDate(initialSelectedDate);
+    } else if (!isSuperadmin) {
+      setSelectedDate(todayStr);
+    }
+  }, [initialSelectedDate, isSuperadmin, todayStr]);
+
+  useEffect(() => {
+    if (initialSelectedClassId) {
+      setSelectedClassId(initialSelectedClassId);
+    }
+  }, [initialSelectedClassId]);
+
   const scheduleData = piketSchedule || PIKET_SCHEDULE;
-  const currentDayKey = getTodayDayKey();
-  const scheduleToday = scheduleData[currentDayKey];
-  const defaultTodayPiketTeachers = scheduleToday && scheduleToday.teachers.length > 0 
-    ? scheduleToday.teachers.join(', ') 
+
+  // Determine piket teachers for the chosen date based on day-of-week
+  const currentDayKey = getDayKeyFromDateString(selectedDate);
+  const scheduleOnDate = scheduleData[currentDayKey];
+  const defaultPiketTeachersForDate = scheduleOnDate && scheduleOnDate.teachers.length > 0 
+    ? scheduleOnDate.teachers.join(', ') 
     : (currentUser ? currentUser.name : 'Guru Piket SMK EKONOMIKA');
 
-  const [piketTeacherName, setPiketTeacherName] = useState(defaultTodayPiketTeachers);
+  const [piketTeacherName, setPiketTeacherName] = useState(defaultPiketTeachersForDate);
   const [searchTerm, setSearchTerm] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -83,12 +117,12 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   const [savingTeacher, setSavingTeacher] = useState<boolean>(false);
   const [teacherSaveSuccess, setTeacherSaveSuccess] = useState<boolean>(false);
 
-  // Sync state when class or attendance changes
+  // Sync state when class, attendance, or selectedDate changes
   useEffect(() => {
     if (!selectedClassId) return;
 
     const existingDoc = attendance.find(
-      (a) => a.date === todayStr && a.classId === selectedClassId
+      (a) => a.date === selectedDate && a.classId === selectedClassId
     );
 
     if (existingDoc) {
@@ -105,10 +139,10 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
       }
     } else {
       setNonPresentState({});
-      setPiketTeacherName(defaultTodayPiketTeachers);
+      setPiketTeacherName(defaultPiketTeachersForDate);
     }
     setSaveSuccess(false);
-  }, [selectedClassId, attendance, todayStr, defaultTodayPiketTeachers]);
+  }, [selectedClassId, attendance, selectedDate, defaultPiketTeachersForDate]);
 
   // Handle teacher selection change in Absent Teacher Form
   const handleTeacherSelectChange = (teacherId: string) => {
@@ -124,7 +158,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   };
 
   const handleResetPiketTeacherName = () => {
-    setPiketTeacherName(defaultTodayPiketTeachers);
+    setPiketTeacherName(defaultPiketTeachersForDate);
   };
 
   const currentClass = classes.find((c) => c.id === selectedClassId);
@@ -175,6 +209,12 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   const handleSaveAttendance = async () => {
     if (!currentClass) return;
 
+    if (selectedDate !== todayStr && !isSuperadmin) {
+      alert('Akses Ditolak: Fitur input absensi susulan untuk tanggal lampau hanya dapat dilakukan oleh akun Superadmin.');
+      setSelectedDate(todayStr);
+      return;
+    }
+
     setSaving(true);
     try {
       const records: StudentAbsenceRecord[] = [];
@@ -190,7 +230,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
       });
 
       await saveClassAttendance({
-        date: todayStr,
+        date: selectedDate,
         classId: currentClass.id,
         className: currentClass.name,
         records,
@@ -215,10 +255,16 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
       return;
     }
 
+    if (selectedDate !== todayStr && !isSuperadmin) {
+      alert('Akses Ditolak: Pencatatan guru tidak hadir untuk tanggal lampau hanya dapat dilakukan oleh akun Superadmin.');
+      setSelectedDate(todayStr);
+      return;
+    }
+
     setSavingTeacher(true);
     try {
       await addAbsentTeacher({
-        date: todayStr,
+        date: selectedDate,
         teacherName: teacherNameInput,
         subject: subjectInput || 'Mata Pelajaran',
         className: targetClassInput || 'Semua Kelas Target',
@@ -260,7 +306,13 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   const nonPresentCount = Object.keys(nonPresentState).length;
   const hadirCount = Math.max(0, totalCount - nonPresentCount);
 
-  const todayAbsentTeachersList = absentTeachers.filter((t) => t.date === todayStr);
+  const selectedDateAbsentTeachersList = absentTeachers.filter((t) => t.date === selectedDate);
+  const isPastDate = selectedDate < todayStr;
+  const isFutureDate = selectedDate > todayStr;
+  const isToday = selectedDate === todayStr;
+  const yesterdayStr = getYesterdayDateString(todayStr);
+
+  const recentDates = getRecentDatesList(6);
 
   return (
     <div className="space-y-5">
@@ -274,7 +326,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-blue-200 max-w-2xl">
-            Pencatatan absensi harian siswa per kelas dan pendataan guru yang berhalangan hadir beserta tugas KBM untuk guru piket bertugas.
+            Pencatatan absensi harian siswa per kelas dan pendataan guru yang berhalangan hadir. Mendukung input langsung hari ini maupun input susulan untuk tanggal sebelumnya.
           </p>
         </div>
 
@@ -299,27 +351,173 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                 : 'text-white hover:bg-white/10'
             }`}
           >
-            Guru Tidak Hadir ({todayAbsentTeachersList.length})
+            Guru Tidak Hadir ({selectedDateAbsentTeachersList.length})
           </button>
         </div>
       </div>
 
+      {/* DATE SELECTOR & BACKDATE CONTROL BAR */}
+      {isSuperadmin ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-blue-900 shrink-0" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900">
+                    Pilih Tanggal Presensi: <span className="text-blue-900">{formatIndonesianDate(selectedDate)}</span>
+                  </h3>
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-full">
+                    Akses Superadmin
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Sebagai Superadmin, Anda memiliki hak akses penuh untuk melakukan input absensi susulan tanggal lampau.
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Date Shortcuts & Custom Date Input */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedDate(todayStr)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  isToday 
+                    ? 'bg-blue-900 text-white shadow-xs' 
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Hari Ini</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedDate(yesterdayStr)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  selectedDate === yesterdayStr 
+                    ? 'bg-amber-500 text-slate-950 font-black shadow-xs' 
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <History className="w-3.5 h-3.5 text-amber-700" />
+                <span>Kemarin (H-1)</span>
+              </button>
+
+              {/* Custom Date Picker */}
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1">
+                <span className="text-[11px] font-bold text-slate-600">Pilih Tanggal:</span>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setSelectedDate(e.target.value);
+                    }
+                  }}
+                  className="text-xs font-bold text-slate-900 bg-transparent focus:outline-hidden cursor-pointer"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Date Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+            <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Riwayat Cepat:</span>
+            {recentDates.map((item) => (
+              <button
+                key={item.dateStr}
+                type="button"
+                onClick={() => setSelectedDate(item.dateStr)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  selectedDate === item.dateStr
+                    ? 'bg-blue-100 text-blue-950 font-black border border-blue-300'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Mode Indicator Banner */}
+          {isPastDate && (
+            <div className="bg-amber-50 border border-amber-300 text-amber-950 p-3 rounded-xl flex items-start sm:items-center gap-2.5 animate-fadeIn">
+              <History className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+              <div className="text-xs">
+                <span className="font-black">Mode Input Susulan / Hari Sebelumnya ({formatIndonesianDate(selectedDate)}):</span>{' '}
+                <span className="text-amber-900 font-medium">
+                  Anda sedang mengisi/mengedit absensi untuk tanggal yang telah berlalu. Data akan tersimpan otomatis ke Cloud Firestore dan terhubung langsung dengan Rekap Harian, Mingguan, & Bulanan.
+                </span>
+              </div>
+            </div>
+          )}
+
+          {isFutureDate && (
+            <div className="bg-sky-50 border border-sky-300 text-sky-950 p-3 rounded-xl flex items-start sm:items-center gap-2.5">
+              <Clock className="w-4 h-4 text-sky-700 shrink-0 mt-0.5 sm:mt-0" />
+              <div className="text-xs">
+                <span className="font-black">Mode Tanggal Mendatang ({formatIndonesianDate(selectedDate)}):</span>{' '}
+                <span className="text-sky-900 font-medium">
+                  Pencatatan rencana kehadiran di masa depan.
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Regular User / Guru Piket: Locked Today's Date */
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-900 shrink-0">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-black text-slate-900">
+                  Tanggal Presensi: <span className="text-blue-900">{formatIndonesianDate(todayStr)}</span>
+                </h3>
+                <span className="text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  Hari Ini
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                Pencatatan absensi harian aktif untuk Guru Piket pada hari ini.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <div className="text-[11px] text-slate-600">
+              <span className="font-bold text-slate-700">Input Susulan:</span> Khusus akun Superadmin
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'siswa' && (
         <>
-          {/* SECTION: Status Absensi Pagi Per Kelas Hari Ini */}
+          {/* SECTION: Status Absensi Per Kelas pada Tanggal Terpilih */}
           <div className="bg-white rounded-2xl border border-blue-100 p-4 sm:p-5 shadow-xs space-y-3 max-w-full overflow-hidden">
             <div className="flex items-center justify-between border-b border-blue-100 pb-2.5">
-              <h2 className="text-sm sm:text-base font-black text-blue-950">
-                Absensi Kelas Hari Ini
-              </h2>
+              <div>
+                <h2 className="text-sm sm:text-base font-black text-blue-950">
+                  Status Absensi Kelas ({formatIndonesianDate(selectedDate)})
+                </h2>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Klik kartu kelas di bawah untuk membuka daftar siswa dan melakukan absensi.
+                </p>
+              </div>
               <span className="text-[11px] font-bold flex items-center text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                Klik Kelas Untuk Mengabsen
+                {classes.filter((c) => attendance.some((a) => a.date === selectedDate && a.classId === c.id)).length} / {classes.length} Terisi
               </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
               {classes.map((c) => {
-                const classDoc = attendance.find((a) => a.date === todayStr && a.classId === c.id);
+                const classDoc = attendance.find((a) => a.date === selectedDate && a.classId === c.id);
                 const isAbsenDone = Boolean(classDoc);
                 const classStudentCount = students.filter((s) => s.classId === c.id).length;
                 const isCurrentSelected = c.id === selectedClassId;
@@ -328,7 +526,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                   <button
                     key={c.id}
                     onClick={() => setSelectedClassId(c.id)}
-                    className={`p-3 rounded-xl border text-left transition-all hover:scale-101 hover:shadow-xs ${
+                    className={`p-3 rounded-xl border text-left transition-all hover:scale-101 hover:shadow-xs cursor-pointer ${
                       isCurrentSelected
                         ? 'ring-2 ring-blue-600 bg-blue-50/90 border-blue-400 shadow-xs'
                         : isAbsenDone
@@ -362,18 +560,25 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
           <div className="bg-white rounded-2xl border border-blue-100 p-4 sm:p-5 shadow-xs space-y-3 max-w-full overflow-hidden">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
               <div className="min-w-0">
-                <h2 className="text-base font-black text-blue-950 truncate">
-                  Absensi Kelas: {currentClass?.name}
-                </h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-black text-blue-950 truncate">
+                    Absensi Kelas: {currentClass?.name}
+                  </h2>
+                  {isPastDate && (
+                    <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[10px] font-black uppercase">
+                      Susulan
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Siswa berstatus Auto-Hadir. Tandai siswa Sakit, Izin, atau Alfa.
+                  Tanggal: <strong className="text-slate-800">{formatIndonesianDate(selectedDate)}</strong> • Siswa berstatus Auto-Hadir. Tandai siswa Sakit, Izin, atau Alfa.
                 </p>
               </div>
 
               {/* Teacher Name Input with Auto Scheduled Piket Teachers */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 bg-blue-50/60 p-2 rounded-xl border border-blue-100 max-w-full overflow-hidden shrink-0">
                 <div className="text-xs font-bold text-blue-900 shrink-0">
-                  <span>Petugas Piket:</span>
+                  <span>Petugas Piket ({currentDayKey}):</span>
                 </div>
                 <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
                   <input
@@ -385,8 +590,8 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                   />
                   <button
                     onClick={handleResetPiketTeacherName}
-                    title="Reset ke Jadwal Piket"
-                    className="p-1.5 bg-blue-200 hover:bg-blue-300 text-blue-900 rounded-lg text-xs font-bold shrink-0 transition-colors"
+                    title="Reset ke Jadwal Piket Hari Tersebut"
+                    className="p-1.5 bg-blue-200 hover:bg-blue-300 text-blue-900 rounded-lg text-xs font-bold shrink-0 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -409,7 +614,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                   >
                     {classes.map((c) => {
                       const classStudentCount = students.filter((s) => s.classId === c.id).length;
-                      const hasDoc = attendance.some((a) => a.date === todayStr && a.classId === c.id);
+                      const hasDoc = attendance.some((a) => a.date === selectedDate && a.classId === c.id);
                       const statusLabel = hasDoc ? '✓ Sudah' : ' Belum';
                       return (
                         <option key={c.id} value={c.id}>
@@ -423,13 +628,13 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
 
                 {currentClass && (
                   <div className="flex items-center gap-1 text-xs font-bold shrink-0 self-start sm:self-auto">
-                    {attendance.some((a) => a.date === todayStr && a.classId === currentClass.id) ? (
+                    {attendance.some((a) => a.date === selectedDate && a.classId === currentClass.id) ? (
                       <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-lg flex items-center gap-1 border border-emerald-200 text-[11px]">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Sudah Diabsen
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Sudah Diabsen ({formatIndonesianDate(selectedDate)})
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg flex items-center gap-1 border border-amber-200 text-[11px]">
-                        <AlertCircle className="w-3.5 h-3.5 text-amber-600" /> Belum Diabsen
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-600" /> Belum Diabsen ({formatIndonesianDate(selectedDate)})
                       </span>
                     )}
                   </div>
@@ -461,7 +666,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResetAllToHadir}
-                    className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all"
+                    className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset Hadir All</span>
@@ -471,10 +676,10 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                     type="button"
                     onClick={handleSaveAttendance}
                     disabled={saving}
-                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-2"
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{saving ? 'Menyimpan...' : 'Simpan Absensi'}</span>
+                    <span>{saving ? 'Menyimpan...' : `Simpan Absensi (${selectedDate})`}</span>
                   </button>
                 </div>
               </div>
@@ -482,7 +687,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
               {saveSuccess && (
                 <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3.5 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Absensi kelas {currentClass.name} berhasil disimpan ke Firestore!</span>
+                  <span>Absensi kelas {currentClass.name} tanggal {formatIndonesianDate(selectedDate)} berhasil disimpan otomatis ke Cloud Firestore!</span>
                 </div>
               )}
 
@@ -538,7 +743,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSetStatus(student.id, 'hadir')}
-                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                                     currentStatus === 'hadir'
                                       ? 'bg-emerald-600 text-white shadow-xs'
                                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -551,7 +756,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSetStatus(student.id, 'sakit')}
-                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                                     currentStatus === 'sakit'
                                       ? 'bg-amber-500 text-white shadow-xs'
                                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -564,7 +769,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSetStatus(student.id, 'izin')}
-                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                                     currentStatus === 'izin'
                                       ? 'bg-blue-600 text-white shadow-xs'
                                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -577,7 +782,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSetStatus(student.id, 'alfa')}
-                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                                     currentStatus === 'alfa'
                                       ? 'bg-rose-600 text-white shadow-xs'
                                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -613,29 +818,29 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
         </>
       )}
 
-      {/* TAB 2: FITUR ABSENSI GURU TIDAK HADIR HARI INI */}
+      {/* TAB 2: FITUR ABSENSI GURU TIDAK HADIR */}
       {activeTab === 'guru' && (
         <div className="space-y-6">
           {/* Form Input Guru Tidak Hadir */}
           <div className="bg-white rounded-3xl border border-blue-100 p-5 sm:p-6 shadow-xs space-y-5">
-            <div className="border-b border-blue-100 pb-3 flex items-center justify-between">
+            <div className="border-b border-blue-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-lg font-black text-blue-950 flex items-center gap-2">
-                  <UserX className="w-5 h-5 text-rose-600" /> Catat Guru Tidak Hadir Hari Ini
+                  <UserX className="w-5 h-5 text-rose-600" /> Catat Guru Tidak Hadir ({formatIndonesianDate(selectedDate)})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Input data guru berhalangan hadir beserta alasan, jam pelajaran, dan tugas pengganti untuk siswa.
+                  Input data guru berhalangan hadir beserta alasan, jam pelajaran, dan tugas pengganti untuk tanggal terpilih.
                 </p>
               </div>
-              <span className="text-xs font-bold text-rose-800 bg-rose-50 px-3 py-1 rounded-full border border-rose-200">
-                Laporan Guru Piket
+              <span className="text-xs font-bold text-rose-800 bg-rose-50 px-3 py-1 rounded-full border border-rose-200 self-start sm:self-auto">
+                Laporan Tanggal {selectedDate}
               </span>
             </div>
 
             {teacherSaveSuccess && (
               <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in">
                 <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Catatan guru tidak hadir berhasil disimpan dan disinkronkan ke Cloud Firestore!</span>
+                <span>Catatan guru tidak hadir untuk tanggal {formatIndonesianDate(selectedDate)} berhasil disimpan dan disinkronkan ke Cloud Firestore!</span>
               </div>
             )}
 
@@ -744,7 +949,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                       type="checkbox"
                       checked={hasSubTask}
                       onChange={(e) => setHasSubTask(e.target.checked)}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
                     />
                     <span>Ada Tugas Pengganti / Instruksi Mandiri dari Guru</span>
                   </label>
@@ -771,27 +976,27 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                 <button
                   type="submit"
                   disabled={savingTeacher}
-                  className="px-6 py-2.5 bg-blue-900 hover:bg-blue-950 text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-2"
+                  className="px-6 py-2.5 bg-blue-900 hover:bg-blue-950 text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4 text-amber-400" />
-                  <span>{savingTeacher ? 'Menyimpan...' : 'Simpan Catatan Guru Tidak Hadir'}</span>
+                  <span>{savingTeacher ? 'Menyimpan...' : `Simpan Catatan Guru (${selectedDate})`}</span>
                 </button>
               </div>
             </form>
           </div>
 
-          {/* List Guru Tidak Hadir Hari Ini */}
+          {/* List Guru Tidak Hadir pada Tanggal Terpilih */}
           <div className="bg-white rounded-3xl border border-blue-100 p-5 sm:p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-black text-blue-950 flex items-center gap-2">
-                <UserX className="w-5 h-5 text-rose-600" /> Daftar Guru Tidak Hadir Hari Ini ({todayAbsentTeachersList.length})
+                <UserX className="w-5 h-5 text-rose-600" /> Daftar Guru Tidak Hadir: {formatIndonesianDate(selectedDate)} ({selectedDateAbsentTeachersList.length})
               </h3>
               <span className="text-xs text-slate-500 font-semibold">Tersimpan di Firestore Realtime</span>
             </div>
 
-            {todayAbsentTeachersList.length === 0 ? (
+            {selectedDateAbsentTeachersList.length === 0 ? (
               <div className="text-center py-10 text-xs text-slate-500 font-medium bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                Alhamdulillah, belum ada catatan guru yang tidak hadir untuk hari ini.
+                Alhamdulillah, belum ada catatan guru yang tidak hadir untuk tanggal {formatIndonesianDate(selectedDate)}.
               </div>
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-slate-200">
@@ -806,7 +1011,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
-                    {todayAbsentTeachersList.map((t) => (
+                    {selectedDateAbsentTeachersList.map((t) => (
                       <tr key={t.id} className="hover:bg-slate-50 text-slate-900">
                         <td className="px-4 py-3">
                           <div className="font-extrabold text-blue-950">{t.teacherName}</div>
@@ -842,7 +1047,7 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                           <button
                             onClick={() => handleDeleteAbsentTeacherClick(t.id, t.teacherName)}
                             title="Hapus catatan"
-                            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

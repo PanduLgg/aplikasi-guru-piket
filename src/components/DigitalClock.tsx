@@ -240,37 +240,32 @@ export const DigitalClock: React.FC<DigitalClockProps> = ({ piketSchedule }) => 
       )}
 
       {/* Main Clock Card Bar */}
-      <div className="bg-gradient-to-br from-blue-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-4 sm:p-5 shadow-lg border border-blue-800/60 overflow-hidden max-w-full space-y-3">
+      <div className="bg-slate-900 text-white rounded-xl p-4 sm:p-5 border border-slate-800 shadow-xs space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Left: Clock */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="p-2.5 bg-blue-500/20 rounded-xl border border-blue-400/30 text-amber-400 shrink-0">
-              <Clock className="w-6 h-6 animate-pulse" />
+          <div className="space-y-0.5 shrink-0">
+            <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-amber-400">
+              {timeString} <span className="text-xs font-sans text-slate-400 font-semibold">WIB</span>
             </div>
-            <div>
-              <div className="text-2xl sm:text-3xl font-black tracking-wider font-mono text-amber-300 drop-shadow">
-                {timeString} <span className="text-xs font-sans text-blue-200 font-normal">WIB</span>
-              </div>
-              <div className="text-xs text-blue-200 font-medium capitalize">
-                {dateString}
-              </div>
+            <div className="text-xs text-slate-300 font-medium capitalize">
+              {dateString}
             </div>
           </div>
 
           {/* Center: Current KBM Status & Running Countdown Timer */}
-          <div className="bg-white/10 backdrop-blur-md px-3.5 py-2.5 rounded-xl border border-white/15 flex flex-col justify-between gap-1.5 shadow-xs flex-1 min-w-0 max-w-full">
+          <div className="bg-slate-800/90 px-3.5 py-2.5 rounded-lg border border-slate-700 flex flex-col justify-between gap-1.5 flex-1 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <div className="min-w-0">
-                <div className="text-[10px] uppercase tracking-wider text-blue-300 font-bold">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
                   Sesi KBM Berlangsung
-                </div>
-                <div className="text-xs sm:text-sm font-extrabold text-white truncate">
+                </span>
+                <span className="text-xs sm:text-sm font-black text-white truncate block">
                   {activePeriod}
-                </div>
+                </span>
               </div>
 
               {countdownText && (
-                <div className="px-2 py-0.5 bg-amber-400/20 text-amber-300 border border-amber-400/40 rounded-lg text-[11px] font-mono font-extrabold shrink-0">
+                <div className="px-2 py-0.5 bg-amber-400/15 text-amber-300 border border-amber-400/30 rounded text-[11px] font-mono font-bold shrink-0">
                   {countdownText}
                 </div>
               )}
@@ -278,36 +273,35 @@ export const DigitalClock: React.FC<DigitalClockProps> = ({ piketSchedule }) => 
 
             {/* Progress Bar for Active Session */}
             {isActiveSession && (
-              <div className="w-full bg-blue-950/60 rounded-full h-1.5 overflow-hidden border border-white/20 mt-0.5">
+              <div className="w-full bg-slate-900 rounded-full h-1.5 overflow-hidden border border-slate-700 mt-0.5">
                 <div
-                  className="bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400 h-full rounded-full transition-all duration-1000"
+                  className="bg-amber-400 h-full rounded-full transition-all duration-1000"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
             )}
 
             {nextBellTime !== '-' && (
-              <div className="text-[11px] text-blue-200 font-medium flex items-center justify-between border-t border-white/10 pt-1 mt-0.5 min-w-0">
-                <span className="shrink-0">Pergantian Jam:</span>
-                <span className="font-extrabold text-amber-300 truncate ml-2">{nextBellTime}</span>
+              <div className="text-[11px] text-slate-300 font-medium flex items-center justify-between border-t border-slate-700/60 pt-1 mt-0.5 min-w-0">
+                <span className="shrink-0 text-slate-400">Pergantian Jam:</span>
+                <span className="font-bold text-amber-300 truncate ml-2 font-mono">{nextBellTime}</span>
               </div>
             )}
           </div>
         </div>
 
         {/* Bottom Bar: Auto Bell Switch & Device Notification Status */}
-        <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
               onClick={toggleAutoBell}
-              className={`flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border ${
+              className={`px-3 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer border ${
                 autoBellEnabled
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              <BellRing className={`w-3.5 h-3.5 ${autoBellEnabled ? 'text-emerald-400' : 'text-slate-400'}`} />
-              <span>Pengingat Bel Fisik: <strong>{autoBellEnabled ? 'AKTIF (Notifikasi & Pop-up)' : 'NONAKTIF'}</strong></span>
+              <span>Pengingat Bel Fisik: <strong>{autoBellEnabled ? 'AKTIF' : 'NONAKTIF'}</strong></span>
             </button>
           </div>
 
@@ -315,14 +309,13 @@ export const DigitalClock: React.FC<DigitalClockProps> = ({ piketSchedule }) => 
             {notificationPerm !== 'granted' ? (
               <button
                 onClick={requestNotificationPermission}
-                className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-400/20 text-amber-300 hover:bg-amber-400/30 border border-amber-400/40 rounded-full text-[11px] font-extrabold transition-all cursor-pointer"
+                className="px-2.5 py-1 bg-amber-400/10 text-amber-300 hover:bg-amber-400/20 border border-amber-400/30 rounded-md text-[11px] font-bold transition-all cursor-pointer"
               >
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                <span>Aktifkan Notifikasi Perangkat (PC/Mobile)</span>
+                <span>Aktifkan Notifikasi Browser</span>
               </button>
             ) : (
-              <span className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1">
-                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> Notifikasi Perangkat Siap
+              <span className="text-[11px] text-emerald-400 font-semibold">
+                ● Notifikasi Browser Aktif
               </span>
             )}
           </div>

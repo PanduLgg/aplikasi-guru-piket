@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Calendar, Clock, ShieldCheck, Sparkles, ChevronRight, Info } from 'lucide-react';
 import { PIKET_SCHEDULE } from '../data/initialData';
 import { PiketScheduleDay } from '../types';
 import { useTodayDate, getTodayDayKey } from '../utils/date';
@@ -37,20 +36,20 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
   const activeSchedule = scheduleData[selectedDay];
 
   return (
-    <div className="bg-white rounded-3xl border border-blue-100 p-5 sm:p-6 shadow-xs space-y-5">
+    <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-100 pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
-          <h2 className="text-base sm:text-lg font-black text-blue-950">
+          <h2 className="text-base font-black text-slate-900">
             Jadwal KBM & Petugas Guru Piket Harian
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Pilih hari untuk melihat susunan jam bel KBM dan petugas piket.
+            Pilih hari untuk melihat susunan jam bel KBM dan petugas piket yang bertugas.
           </p>
         </div>
 
-        <span className="px-3 py-1 bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold rounded-full self-start sm:self-auto">
-          Jadwal Harian
+        <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded">
+          JADWAL MINGGUAN
         </span>
       </div>
 
@@ -63,21 +62,21 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
             <button
               key={day}
               onClick={() => setSelectedDay(day)}
-              className={`px-4 py-2 rounded-2xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 isSelected
-                  ? 'bg-blue-950 text-white shadow-md ring-2 ring-blue-600/50'
-                  : 'bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-900'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               <span>{day}</span>
               {isToday && (
-                <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 rounded text-[9px] uppercase font-black">
+                <span className="px-1.5 py-0.2 bg-amber-400 text-slate-950 rounded text-[9px] uppercase font-black">
                   Hari Ini
                 </span>
               )}
               {day === tomorrowKey && !isToday && (
-                <span className="px-1.5 py-0.5 bg-emerald-500 text-white rounded text-[9px] uppercase font-extrabold">
-                  Soon
+                <span className="px-1.5 py-0.2 bg-slate-700 text-slate-200 rounded text-[9px] uppercase font-bold">
+                  Besok
                 </span>
               )}
             </button>
@@ -88,16 +87,13 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
       {/* Selected Day Info Card */}
       {activeSchedule && (
         <div className="space-y-4">
-          {/* Guru Piket & Morning Routine Banner */}
-          <div className="bg-gradient-to-r from-blue-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/15 pb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-amber-400" />
-                <span className="text-sm font-extrabold uppercase tracking-wide text-amber-300">
-                  Guru Piket Bertugas Hari {activeSchedule.dayName} ({activeSchedule.teachers?.length || 0} Orang):
-                </span>
-              </div>
-              <span className="text-xs font-mono text-blue-200">
+          {/* Guru Piket Banner */}
+          <div className="bg-slate-900 text-white rounded-xl p-4 sm:p-5 border border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                Guru Piket Hari {activeSchedule.dayName} ({activeSchedule.teachers?.length || 0} Petugas):
+              </span>
+              <span className="text-xs font-mono text-slate-400">
                 Total {activeSchedule.periods.length} Sesi KBM
               </span>
             </div>
@@ -106,23 +102,22 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
               {activeSchedule.teachers.map((t, idx) => (
                 <div
                   key={idx}
-                  className="bg-white/15 backdrop-blur-md px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white border border-white/20 flex items-center gap-1.5 shadow-2xs"
+                  className="bg-slate-800 px-3 py-1 rounded-md text-xs font-bold text-slate-200 border border-slate-700"
                 >
-                  <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  <span>{t}</span>
+                  {t}
                 </div>
               ))}
             </div>
           </div>
 
           {/* Periods Table */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-slate-100 text-slate-800 uppercase text-[11px] font-extrabold tracking-wider border-b border-slate-200">
+              <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-black tracking-wider border-b border-slate-200">
                 <tr>
-                  <th className="px-3 sm:px-4 py-3 whitespace-nowrap">Jam Ke-</th>
-                  <th className="px-3 sm:px-4 py-3 whitespace-nowrap">Waktu Pelaksanaan</th>
-                  <th className="px-3 sm:px-4 py-3 whitespace-nowrap sm:whitespace-normal">Deskripsi kegiatan</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Jam Ke</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Waktu Pelaksanaan</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap sm:whitespace-normal">Deskripsi Kegiatan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
@@ -133,39 +128,36 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
                       key={idx}
                       className={
                         isSpecial
-                          ? 'bg-amber-50/80 text-amber-950 font-bold'
-                          : 'hover:bg-blue-50/50 text-slate-800'
+                          ? 'bg-amber-50/70 text-amber-950 font-bold'
+                          : 'hover:bg-slate-50 text-slate-800'
                       }
                     >
                       <td className="px-3 sm:px-4 py-2.5 whitespace-nowrap">
                         {p.periodNumber === 0 ? (
-                          <span className="px-2.5 py-0.5 bg-blue-100 text-blue-900 rounded-md font-extrabold text-xs inline-block whitespace-nowrap">
+                          <span className="px-2 py-0.5 bg-slate-200 text-slate-800 rounded font-bold text-xs inline-block whitespace-nowrap">
                             Jam 0
                           </span>
                         ) : p.periodNumber > 0 ? (
-                          <span className="font-extrabold text-blue-950 whitespace-nowrap">
-                            Jam Ke-{p.periodNumber}
+                          <span className="font-bold text-slate-900 whitespace-nowrap font-mono">
+                            Ke-{p.periodNumber}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 bg-amber-200 text-amber-900 rounded-md font-bold text-[11px] inline-block whitespace-nowrap">
+                          <span className="px-2 py-0.5 bg-amber-100 text-amber-900 rounded font-bold text-[10px] uppercase inline-block whitespace-nowrap">
                             Kegiatan Khusus
                           </span>
                         )}
                       </td>
-                      <td className="px-3 sm:px-4 py-2.5 font-mono text-blue-900 font-extrabold whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 whitespace-nowrap">
-                          <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          <span>{p.startTime && p.endTime ? `${p.startTime.replace(':', '.')} - ${p.endTime.replace(':', '.')}` : p.timeRange}</span>
-                        </div>
+                      <td className="px-3 sm:px-4 py-2.5 font-mono text-slate-900 font-bold whitespace-nowrap">
+                        {p.startTime && p.endTime ? `${p.startTime.replace(':', '.')} - ${p.endTime.replace(':', '.')}` : p.timeRange}
                       </td>
                       <td className="px-3 sm:px-4 py-2.5">
                         {p.activityName ? (
-                          <span className="font-extrabold text-slate-900">
+                          <span className="font-bold text-slate-900">
                             {p.activityName}
                           </span>
                         ) : (
                           <span className="text-slate-600">
-                            Proses Kegiatan Belajar Mengajar (KBM)
+                            Proses Belajar Mengajar (KBM)
                           </span>
                         )}
                       </td>
@@ -180,3 +172,4 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
     </div>
   );
 };
+

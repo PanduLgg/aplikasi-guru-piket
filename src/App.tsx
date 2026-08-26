@@ -6,6 +6,7 @@ import { RekapHarianView } from './components/RekapHarianView';
 import { AbsensiView } from './components/AbsensiView';
 import { IzinKBMView } from './components/IzinKBMView';
 import { GuruAbsenView } from './components/GuruAbsenView';
+import { RekapMingguanView } from './components/RekapMingguanView';
 import { RekapBulananView } from './components/RekapBulananView';
 import { MasterDataView } from './components/MasterDataView';
 import { UserManagementView } from './components/UserManagementView';
@@ -37,6 +38,7 @@ const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 Menit batas tidak ada aktivi
 export function App() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [targetClassForAbsensi, setTargetClassForAbsensi] = useState<string | undefined>(undefined);
+  const [targetDateForAbsensi, setTargetDateForAbsensi] = useState<string | undefined>(undefined);
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
 
   // Authentication & Session State
@@ -255,10 +257,13 @@ export function App() {
     }, 800);
   };
 
-  const handleNavigateToAbsensi = (tab: TabType, targetClassId?: string) => {
+  const handleNavigateToAbsensi = (tab: TabType, targetClassId?: string, targetDate?: string) => {
     setActiveTab(tab);
     if (targetClassId) {
       setTargetClassForAbsensi(targetClassId);
+    }
+    if (targetDate) {
+      setTargetDateForAbsensi(targetDate);
     }
   };
 
@@ -350,6 +355,7 @@ export function App() {
             permits={permits}
             absentTeachers={absentTeachers}
             piketSchedule={piketSchedule}
+            currentUser={currentUser}
             setActiveTab={handleNavigateToAbsensi}
           />
         )}
@@ -362,6 +368,7 @@ export function App() {
             attendance={attendance}
             absentTeachers={absentTeachers}
             initialSelectedClassId={targetClassForAbsensi}
+            initialSelectedDate={targetDateForAbsensi}
             currentUser={currentUser}
             piketSchedule={piketSchedule}
           />
@@ -385,12 +392,25 @@ export function App() {
           />
         )}
 
+        {effectiveTab === 'rekap_mingguan' && (
+          <RekapMingguanView
+            students={students}
+            classes={classes}
+            teachers={teachers}
+            attendance={attendance}
+            permits={permits}
+            absentTeachers={absentTeachers}
+          />
+        )}
+
         {effectiveTab === 'rekap_bulanan' && (
           <RekapBulananView
             students={students}
             classes={classes}
+            teachers={teachers}
             attendance={attendance}
             permits={permits}
+            absentTeachers={absentTeachers}
           />
         )}
 

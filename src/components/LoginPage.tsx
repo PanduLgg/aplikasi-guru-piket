@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import logoImage from '../assets/images/logo.png';
 import { UserAccount } from '../types';
 import { 
   User, 
@@ -130,9 +131,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ users, onLogin }) => {
               {/* White Card framing logo.png */}
               <div className="relative bg-white p-3.5 sm:p-4 rounded-2xl shadow-xl flex items-center justify-center border border-white">
                 <img 
-                  src="/logo.png" 
+                  src={logoImage} 
                   onError={(e) => { 
-                    // Fallback to /assets/logo.png if /logo.png has any issue
                     if (e.currentTarget.src !== window.location.origin + '/assets/logo.png') {
                       e.currentTarget.src = '/assets/logo.png';
                     }

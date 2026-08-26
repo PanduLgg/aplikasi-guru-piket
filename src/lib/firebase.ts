@@ -1,6 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { 
-  getFirestore, 
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection, 
   doc, 
   setDoc, 
@@ -20,8 +22,17 @@ import { INITIAL_CLASSES, INITIAL_TEACHERS, INITIAL_STUDENTS, PIKET_SCHEDULE } f
 // Initialize Firebase App
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Firestore with custom databaseId from applet config
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId || undefined);
+// Initialize Firestore with long polling and persistent cache to prevent connection drops
+export const db = initializeFirestore(
+  app, 
+  {
+    experimentalForceLongPolling: true,
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager()
+    })
+  }, 
+  firebaseConfig.firestoreDatabaseId || undefined
+);
 
 // Helper collections
 export const CLASSES_COL = 'classes';
@@ -54,9 +65,15 @@ export const INITIAL_USERS: UserAccount[] = [
   }
 ];
 
-// Seed Initial Data if empty
+// Seed Initial Data if empty (only performed once on system setup)
 export async function seedInitialDataIfEmpty() {
   try {
+    const seedRef = doc(db, CONFIG_COL, 'initial_seed');
+    const seedSnap = await getDoc(seedRef);
+    if (seedSnap.exists()) {
+      return; // Already seeded previously
+    }
+
     const classSnap = await getDocs(collection(db, CLASSES_COL));
     if (classSnap.empty) {
       console.log('Seeding initial classes...');
@@ -67,11 +84,7 @@ export async function seedInitialDataIfEmpty() {
       });
       await batch.commit();
     }
-  } catch (err) {
-    console.warn('Auto-seed classes check error:', err);
-  }
 
-  try {
     const teacherSnap = await getDocs(collection(db, TEACHERS_COL));
     if (teacherSnap.empty) {
       console.log('Seeding initial teachers...');
@@ -82,11 +95,7 @@ export async function seedInitialDataIfEmpty() {
       });
       await batch.commit();
     }
-  } catch (err) {
-    console.warn('Auto-seed teachers check error:', err);
-  }
 
-  try {
     const studentSnap = await getDocs(collection(db, STUDENTS_COL));
     if (studentSnap.empty) {
       console.log('Seeding initial students...');
@@ -97,11 +106,7 @@ export async function seedInitialDataIfEmpty() {
       });
       await batch.commit();
     }
-  } catch (err) {
-    console.warn('Auto-seed students check error:', err);
-  }
 
-  try {
     const userSnap = await getDocs(collection(db, USERS_COL));
     if (userSnap.empty) {
       console.log('Seeding initial users...');
@@ -112,11 +117,7 @@ export async function seedInitialDataIfEmpty() {
       });
       await batch.commit();
     }
-  } catch (err) {
-    console.warn('Auto-seed users check error:', err);
-  }
 
-  try {
     const scheduleSnap = await getDocs(collection(db, SCHEDULE_COL));
     if (scheduleSnap.empty) {
       console.log('Seeding initial KBM schedule and piket teachers...');
@@ -127,8 +128,11 @@ export async function seedInitialDataIfEmpty() {
       });
       await batch.commit();
     }
+
+    // Mark initial seed as complete
+    await setDoc(seedRef, { seeded: true, createdAt: new Date().toISOString() });
   } catch (err) {
-    console.warn('Auto-seed schedule check error:', err);
+    console.warn('Auto-seed check error:', err);
   }
 }
 
@@ -142,10 +146,10 @@ export function subscribeClasses(callback: (classes: ClassModel[]) => void) {
     });
     // Sort by name
     data.sort((a, b) => a.name.localeCompare(b.name));
-    callback(data.length > 0 ? data : INITIAL_CLASSES);
+    callback(data);
   }, (error) => {
-    console.warn('Error subscribing classes, fallback to initial:', error);
-    callback(INITIAL_CLASSES);
+    console.warn('Error subscribing classes:', error);
+    callback([]);
   });
 }
 
@@ -157,10 +161,10 @@ export function subscribeTeachers(callback: (teachers: Teacher[]) => void) {
       data.push({ id: doc.id, ...doc.data() } as Teacher);
     });
     data.sort((a, b) => a.name.localeCompare(b.name));
-    callback(data.length > 0 ? data : INITIAL_TEACHERS);
+    callback(data);
   }, (error) => {
-    console.warn('Error subscribing teachers, fallback to initial:', error);
-    callback(INITIAL_TEACHERS);
+    console.warn('Error subscribing teachers:', error);
+    callback([]);
   });
 }
 
@@ -172,10 +176,10 @@ export function subscribeStudents(callback: (students: Student[]) => void) {
       data.push({ id: doc.id, ...doc.data() } as Student);
     });
     data.sort((a, b) => a.name.localeCompare(b.name));
-    callback(data.length > 0 ? data : INITIAL_STUDENTS);
+    callback(data);
   }, (error) => {
-    console.warn('Error subscribing students, fallback to initial:', error);
-    callback(INITIAL_STUDENTS);
+    console.warn('Error subscribing students:', error);
+    callback([]);
   });
 }
 
@@ -233,6 +237,11 @@ export async function saveClassAttendance(record: Omit<ClassAttendanceDoc, 'id'>
   });
 }
 
+export async function deleteClassAttendance(date: string, classId: string) {
+  const docId = `${date}_${classId}`;
+  await deleteDoc(doc(db, ATTENDANCE_COL, docId));
+}
+
 export async function addPermit(permit: Omit<KBMPermit, 'id' | 'createdAt'>) {
   await addDoc(collection(db, PERMITS_COL), {
     ...permit,
@@ -261,7 +270,8 @@ export async function deleteAbsentTeacher(id: string) {
 }
 
 export async function addStudent(student: Omit<Student, 'id'>) {
-  await addDoc(collection(db, STUDENTS_COL), student);
+  const res = await addDoc(collection(db, STUDENTS_COL), student);
+  return res.id;
 }
 
 export async function updateStudent(id: string, student: Partial<Student>) {
@@ -279,14 +289,17 @@ export async function deleteBulkStudents(ids: string[]) {
     const chunk = ids.slice(i, i + 500);
     const batch = writeBatch(db);
     chunk.forEach((id) => {
-      batch.delete(doc(db, STUDENTS_COL, id));
+      if (id) {
+        batch.delete(doc(db, STUDENTS_COL, id));
+      }
     });
     await batch.commit();
   }
 }
 
 export async function addTeacher(teacher: Omit<Teacher, 'id'>) {
-  await addDoc(collection(db, TEACHERS_COL), teacher);
+  const res = await addDoc(collection(db, TEACHERS_COL), teacher);
+  return res.id;
 }
 
 export async function updateTeacher(id: string, teacher: Partial<Teacher>) {
@@ -304,14 +317,17 @@ export async function deleteBulkTeachers(ids: string[]) {
     const chunk = ids.slice(i, i + 500);
     const batch = writeBatch(db);
     chunk.forEach((id) => {
-      batch.delete(doc(db, TEACHERS_COL, id));
+      if (id) {
+        batch.delete(doc(db, TEACHERS_COL, id));
+      }
     });
     await batch.commit();
   }
 }
 
 export async function addClass(cls: Omit<ClassModel, 'id'>) {
-  await addDoc(collection(db, CLASSES_COL), cls);
+  const res = await addDoc(collection(db, CLASSES_COL), cls);
+  return res.id;
 }
 
 export async function updateClass(id: string, cls: Partial<ClassModel>) {
@@ -320,6 +336,20 @@ export async function updateClass(id: string, cls: Partial<ClassModel>) {
 
 export async function deleteClass(id: string) {
   await deleteDoc(doc(db, CLASSES_COL, id));
+}
+
+export async function deleteBulkClasses(ids: string[]) {
+  if (!ids || ids.length === 0) return;
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const batch = writeBatch(db);
+    chunk.forEach((id) => {
+      if (id) {
+        batch.delete(doc(db, CLASSES_COL, id));
+      }
+    });
+    await batch.commit();
+  }
 }
 
 // Users Subscription & CRUD
@@ -332,7 +362,7 @@ export function subscribeUsers(callback: (users: UserAccount[]) => void) {
         id: doc.id,
         ...doc.data()
       } as UserAccount));
-      callback(list.length > 0 ? list : INITIAL_USERS);
+      callback(list);
     },
     (err) => {
       console.warn('Error subscribing to users, fallback to initial:', err);

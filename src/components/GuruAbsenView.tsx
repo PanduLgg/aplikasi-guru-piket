@@ -14,11 +14,16 @@ import {
   X, 
   Calendar,
   FileText,
-  Filter
+  Filter,
+  CalendarRange,
+  BarChart3
 } from 'lucide-react';
 import { AbsentTeacher, Teacher, ClassModel, UserAccount } from '../types';
 import { addAbsentTeacher, updateAbsentTeacher, deleteAbsentTeacher } from '../lib/firebase';
 import { useTodayDate } from '../utils/date';
+import { Pagination } from './Pagination';
+import { RekapGuruMingguanView } from './RekapGuruMingguanView';
+import { RekapGuruBulananView } from './RekapGuruBulananView';
 
 interface GuruAbsenViewProps {
   teachers: Teacher[];
@@ -31,9 +36,11 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
   teachers,
   classes,
   absentTeachers,
-  currentUser: _currentUser
+  currentUser
 }) => {
+  const isSuperadmin = currentUser?.role === 'superadmin';
   const todayStr = useTodayDate();
+  const [guruSubTab, setGuruSubTab] = useState<'harian' | 'mingguan' | 'bulanan'>('harian');
 
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [showAllDates, setShowAllDates] = useState<boolean>(false);
@@ -139,6 +146,11 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
       return;
     }
 
+    if (date < todayStr && !isSuperadmin) {
+      alert('Akses Ditolak: Pencatatan guru berhalangan hadir untuk tanggal lampau (Input Susulan) hanya dapat dilakukan oleh Superadmin.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       if (editingId) {
@@ -195,6 +207,21 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
     const matchReason = reasonFilter === 'all' || item.reason.toLowerCase().includes(reasonFilter.toLowerCase());
     return matchDate && matchSearch && matchReason;
   });
+
+  // Pagination State
+  const [absenPage, setAbsenPage] = useState(1);
+  const [absenItemsPerPage, setAbsenItemsPerPage] = useState(25);
+
+  useEffect(() => {
+    setAbsenPage(1);
+  }, [selectedDate, showAllDates, searchTerm, reasonFilter]);
+
+  const paginatedList = React.useMemo(() => {
+    const start = (absenPage - 1) * absenItemsPerPage;
+    return filteredList.slice(start, start + absenItemsPerPage);
+  }, [filteredList, absenPage, absenItemsPerPage]);
+
+  const absenTotalPages = Math.max(1, Math.ceil(filteredList.length / absenItemsPerPage));
 
   // Calculate statistics for the selected date
   const selectedDateItems = absentTeachers.filter((t) => t.date === selectedDate);
@@ -263,8 +290,66 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
         </div>
       </div>
 
-      {/* Stat Cards summary - Harmonized colorway */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* Subtab Navigation for Guru Absen */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2 no-print">
+        <button
+          onClick={() => setGuruSubTab('harian')}
+          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+            guruSubTab === 'harian'
+              ? 'bg-blue-950 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <Calendar className="w-4 h-4" />
+          <span>Catat & Data Harian</span>
+        </button>
+
+        <button
+          onClick={() => setGuruSubTab('mingguan')}
+          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+            guruSubTab === 'mingguan'
+              ? 'bg-blue-950 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <CalendarRange className="w-4 h-4" />
+          <span>Rekap Mingguan Guru</span>
+        </button>
+
+        <button
+          onClick={() => setGuruSubTab('bulanan')}
+          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+            guruSubTab === 'bulanan'
+              ? 'bg-blue-950 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4" />
+          <span>Rekap Bulanan Guru</span>
+        </button>
+      </div>
+
+      {/* RENDER BASED ON GURU SUBTAB */}
+      {guruSubTab === 'mingguan' && (
+        <RekapGuruMingguanView
+          absentTeachers={absentTeachers}
+          teachers={teachers}
+          classes={classes}
+        />
+      )}
+
+      {guruSubTab === 'bulanan' && (
+        <RekapGuruBulananView
+          absentTeachers={absentTeachers}
+          teachers={teachers}
+          classes={classes}
+        />
+      )}
+
+      {guruSubTab === 'harian' && (
+        <>
+          {/* Stat Cards summary - Harmonized colorway */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-2xl border border-rose-100 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wide text-rose-700 block mb-0.5">
@@ -417,12 +502,20 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Tanggal */}
                 <div>
-                  <label className="block font-extrabold text-slate-800 mb-1">
-                    Tanggal Berhalangan <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-extrabold text-slate-800">
+                      Tanggal Berhalangan <span className="text-rose-500">*</span>
+                    </label>
+                    {!isSuperadmin && (
+                      <span className="text-[10px] text-slate-400 font-bold flex items-center gap-1">
+                        Input Hari Ini (Susulan Terkunci)
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="date"
                     value={date}
+                    min={isSuperadmin ? undefined : todayStr}
                     onChange={(e) => setDate(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
                     required
@@ -680,98 +773,118 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-slate-100 text-slate-700 uppercase text-[11px] font-black border-b border-slate-200">
-                <tr>
-                  {showAllDates && <th className="px-4 py-3 whitespace-nowrap">Tanggal</th>}
-                  <th className="px-4 py-3 whitespace-nowrap">Nama Guru</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Mata Pelajaran</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Kelas Terdampak</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Jam Pelajaran</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Alasan</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Status & Detail Tugas Pengganti</th>
-                  <th className="px-4 py-3 text-right whitespace-nowrap no-print">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                {filteredList.map((item) => (
-                  <tr key={item.id} className="hover:bg-blue-50/40 transition-colors">
-                    {showAllDates && (
-                      <td className="px-4 py-3.5 font-bold text-slate-600 whitespace-nowrap">
-                        {item.date}
-                      </td>
-                    )}
-                    <td className="px-4 py-3.5">
-                      <div className="font-extrabold text-slate-950 text-sm">{item.teacherName}</div>
-                    </td>
-                    <td className="px-4 py-3.5 font-bold text-slate-700">
-                      {item.subject}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-900 border border-indigo-200 font-extrabold rounded-lg text-xs">
-                        <School className="w-3 h-3 text-indigo-700" />
-                        {item.className}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-900 border border-blue-200 font-bold rounded-lg text-xs whitespace-nowrap">
-                        <Clock className="w-3 h-3 text-blue-600" />
-                        {item.periodRange || 'Jam 1 - 4'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className={`inline-block font-extrabold px-2.5 py-1 rounded-lg text-xs uppercase ${
-                        item.reason.toLowerCase().includes('sakit')
-                          ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                          : item.reason.toLowerCase().includes('dinas')
-                          ? 'bg-sky-100 text-sky-900 border border-sky-200'
-                          : 'bg-rose-100 text-rose-900 border border-rose-200'
-                      }`}>
-                        {item.reason}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5 max-w-xs">
-                      {item.hasReplacementTask ? (
-                        <div className="space-y-1">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
-                            <BookOpen className="w-3 h-3" /> Ada Tugas Pengganti
-                          </span>
-                          <p className="text-xs text-slate-700 font-medium bg-slate-50 p-2 rounded-lg border border-slate-200 italic">
-                            "{item.taskDetail || 'Tugas telah diberikan.'}"
-                          </p>
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-                          <AlertCircle className="w-3.5 h-3.5 text-slate-400" /> Tidak Ada Tugas
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3.5 text-right no-print whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => handleOpenEditForm(item)}
-                          className="p-1.5 text-blue-700 hover:text-blue-900 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                          title="Edit Catatan"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item.id, item.teacherName)}
-                          className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          title="Hapus Catatan"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="bg-slate-100 text-slate-700 uppercase text-[11px] font-black border-b border-slate-200">
+                  <tr>
+                    {showAllDates && <th className="px-4 py-3 whitespace-nowrap">Tanggal</th>}
+                    <th className="px-4 py-3 whitespace-nowrap">Nama Guru</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Mata Pelajaran</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Kelas Terdampak</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Jam Pelajaran</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Alasan</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status & Detail Tugas Pengganti</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap no-print">Aksi</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                  {paginatedList.map((item) => (
+                    <tr key={item.id} className="hover:bg-blue-50/40 transition-colors">
+                      {showAllDates && (
+                        <td className="px-4 py-3.5 font-bold text-slate-600 whitespace-nowrap">
+                          {item.date}
+                        </td>
+                      )}
+                      <td className="px-4 py-3.5">
+                        <div className="font-extrabold text-slate-950 text-sm">{item.teacherName}</div>
+                      </td>
+                      <td className="px-4 py-3.5 font-bold text-slate-700">
+                        {item.subject}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-900 border border-indigo-200 font-extrabold rounded-lg text-xs">
+                          <School className="w-3 h-3 text-indigo-700" />
+                          {item.className}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-900 border border-blue-200 font-bold rounded-lg text-xs whitespace-nowrap">
+                          <Clock className="w-3 h-3 text-blue-600" />
+                          {item.periodRange || 'Jam 1 - 4'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className={`inline-block font-extrabold px-2.5 py-1 rounded-lg text-xs uppercase ${
+                          item.reason.toLowerCase().includes('sakit')
+                            ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                            : item.reason.toLowerCase().includes('dinas')
+                            ? 'bg-sky-100 text-sky-900 border border-sky-200'
+                            : 'bg-rose-100 text-rose-900 border border-rose-200'
+                        }`}>
+                          {item.reason}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 max-w-xs">
+                        {item.hasReplacementTask ? (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                              <BookOpen className="w-3 h-3" /> Ada Tugas Pengganti
+                            </span>
+                            <p className="text-xs text-slate-700 font-medium bg-slate-50 p-2 rounded-lg border border-slate-200 italic">
+                              "{item.taskDetail || 'Tugas telah diberikan.'}"
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+                            <AlertCircle className="w-3.5 h-3.5 text-slate-400" /> Tidak Ada Tugas
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-right no-print whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => handleOpenEditForm(item)}
+                            className="p-1.5 text-blue-700 hover:text-blue-900 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                            title="Edit Catatan"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(item.id, item.teacherName)}
+                            className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            title="Hapus Catatan"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Guru Absen Pagination Controls */}
+            <div className="p-3 border-t border-slate-100 no-print">
+              <Pagination
+                currentPage={absenPage}
+                totalPages={absenTotalPages}
+                totalItems={filteredList.length}
+                itemsPerPage={absenItemsPerPage}
+                onPageChange={setAbsenPage}
+                onItemsPerPageChange={(newVal) => {
+                  setAbsenItemsPerPage(newVal);
+                  setAbsenPage(1);
+                }}
+                itemLabel="catatan"
+              />
+            </div>
+          </>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 };

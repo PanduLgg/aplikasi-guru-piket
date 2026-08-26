@@ -8,27 +8,29 @@ import {
   UserX, 
   BookOpen, 
   Trash2, 
-  Edit3,
-  X,
-  Search,
-  ArrowRight,
-  Calendar,
-  ClipboardList,
-  FileSpreadsheet,
-  Printer,
-  Copy,
-  ExternalLink,
-  Database,
-  RefreshCw,
-  Sparkles
+  Edit3, 
+  X, 
+  Search, 
+  ArrowRight, 
+  Calendar, 
+  ClipboardList, 
+  FileSpreadsheet, 
+  Printer, 
+  Copy, 
+  ExternalLink, 
+  Database, 
+  RefreshCw, 
+  Sparkles,
+  Lock
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher, PiketScheduleDay } from '../types';
+import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher, PiketScheduleDay, UserAccount } from '../types';
 import { addAbsentTeacher, updateAbsentTeacher, deleteAbsentTeacher } from '../lib/firebase';
 
 import { TabType } from './Navbar';
 import { useTodayDate, formatIndonesianDate, getTodayDayKey } from '../utils/date';
+import { Pagination } from './Pagination';
 
 interface RekapHarianViewProps {
   students: Student[];
@@ -38,7 +40,8 @@ interface RekapHarianViewProps {
   permits?: KBMPermit[];
   absentTeachers: AbsentTeacher[];
   piketSchedule?: Record<string, PiketScheduleDay>;
-  setActiveTab: (tab: TabType, targetClassId?: string) => void;
+  currentUser?: UserAccount | null;
+  setActiveTab: (tab: TabType, targetClassId?: string, targetDate?: string) => void;
 }
 
 export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
@@ -49,6 +52,7 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
   permits = [],
   absentTeachers,
   piketSchedule,
+  currentUser,
   setActiveTab
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'siswa_absen' | 'status_kelas' | 'guru_absen'>('siswa_absen');
@@ -162,6 +166,21 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
     const matchStatus = statusFilter === 'all' || item.status === statusFilter;
     return matchSearch && matchStatus;
   });
+
+  // Pagination State for Rekap Student List
+  const [rekapStudentPage, setRekapStudentPage] = useState(1);
+  const [rekapStudentItemsPerPage, setRekapStudentItemsPerPage] = useState(25);
+
+  useEffect(() => {
+    setRekapStudentPage(1);
+  }, [selectedDate, searchTerm, statusFilter]);
+
+  const paginatedNonPresent = React.useMemo(() => {
+    const start = (rekapStudentPage - 1) * rekapStudentItemsPerPage;
+    return filteredNonPresent.slice(start, start + rekapStudentItemsPerPage);
+  }, [filteredNonPresent, rekapStudentPage, rekapStudentItemsPerPage]);
+
+  const rekapStudentTotalPages = Math.max(1, Math.ceil(filteredNonPresent.length / rekapStudentItemsPerPage));
 
   // Class Attendance status
   const classesAbsenceMap: Record<string, ClassAttendanceDoc> = {};
@@ -731,59 +750,77 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-100 text-slate-700 uppercase text-[11px] font-bold">
-                  <tr>
-                    <th className="px-4 py-3 whitespace-nowrap">No</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Hari & Tanggal</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Nama Siswa</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Kelas</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Keterangan</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Alasan / Catatan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                  {filteredNonPresent.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-bold text-slate-500">{idx + 1}</td>
-                      <td className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">
-                        <span className="bg-blue-50 text-blue-900 border border-blue-200 px-2 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-blue-700 shrink-0" />
-                          {formatIndonesianDate(item.date || selectedDate)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-bold text-slate-900">{item.studentName}</td>
-                      <td className="px-4 py-3 font-semibold text-purple-900">{item.className}</td>
-                      <td className="px-4 py-3">
-                        {item.status === 'sakit' && (
-                          <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Sakit
-                          </span>
-                        )}
-                        {item.status === 'izin' && (
-                          <span className="bg-blue-100 text-blue-800 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Izin
-                          </span>
-                        )}
-                        {item.status === 'alfa' && (
-                          <span className="bg-rose-100 text-rose-800 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Alfa / Tanpa Ket.
-                          </span>
-                        )}
-                        {item.status === 'dispen' && (
-                          <span className="bg-purple-100 text-purple-900 font-bold px-2.5 py-1 rounded-md text-xs">
-                            Dispen / Izin KBM
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 italic">
-                        {item.note || '-'}
-                      </td>
+            <div className="space-y-3">
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="bg-slate-100 text-slate-700 uppercase text-[11px] font-bold">
+                    <tr>
+                      <th className="px-4 py-3 whitespace-nowrap">No</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Hari & Tanggal</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Nama Siswa</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Kelas</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Keterangan</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Alasan / Catatan</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                    {paginatedNonPresent.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-bold text-slate-500">
+                          {(rekapStudentPage - 1) * rekapStudentItemsPerPage + idx + 1}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">
+                          <span className="bg-blue-50 text-blue-900 border border-blue-200 px-2 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-blue-700 shrink-0" />
+                            {formatIndonesianDate(item.date || selectedDate)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900">{item.studentName}</td>
+                        <td className="px-4 py-3 font-semibold text-purple-900">{item.className}</td>
+                        <td className="px-4 py-3">
+                          {item.status === 'sakit' && (
+                            <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Sakit
+                            </span>
+                          )}
+                          {item.status === 'izin' && (
+                            <span className="bg-blue-100 text-blue-800 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Izin
+                            </span>
+                          )}
+                          {item.status === 'alfa' && (
+                            <span className="bg-rose-100 text-rose-800 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Alfa / Tanpa Ket.
+                            </span>
+                          )}
+                          {item.status === 'dispen' && (
+                            <span className="bg-purple-100 text-purple-900 font-bold px-2.5 py-1 rounded-md text-xs">
+                              Dispen / Izin KBM
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 italic">
+                          {item.note || '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Rekap Student Pagination Controls */}
+              <Pagination
+                currentPage={rekapStudentPage}
+                totalPages={rekapStudentTotalPages}
+                totalItems={filteredNonPresent.length}
+                itemsPerPage={rekapStudentItemsPerPage}
+                onPageChange={setRekapStudentPage}
+                onItemsPerPageChange={(newVal) => {
+                  setRekapStudentItemsPerPage(newVal);
+                  setRekapStudentPage(1);
+                }}
+                itemLabel="siswa"
+              />
             </div>
           )}
         </div>
@@ -843,13 +880,32 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => setActiveTab('absensi', cls.id)}
-                    className="mt-3 w-full py-1.5 px-3 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs rounded-lg transition-all flex items-center justify-center gap-1 shadow-2xs"
-                  >
-                    <span>{isSubmitted ? 'Edit Absensi' : 'Absen Kelas Ini'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  {/* Action Button: Check if backdated and user role */}
+                  {selectedDate < todayStr && currentUser?.role !== 'superadmin' ? (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        disabled
+                        title="Input absensi susulan untuk tanggal lampau hanya dapat dilakukan oleh akun Superadmin"
+                        className="w-full py-1.5 px-3 bg-slate-100 border border-slate-200 text-slate-400 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 cursor-not-allowed shadow-2xs"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Input Susulan (Superadmin)</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setActiveTab('absensi', cls.id, selectedDate)}
+                      className="mt-3 w-full py-1.5 px-3 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs rounded-lg transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
+                    >
+                      <span>
+                        {selectedDate < todayStr 
+                          ? (isSubmitted ? 'Edit Susulan' : 'Isi Susulan') 
+                          : (isSubmitted ? 'Edit Absensi' : 'Absen Kelas Ini')}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -870,12 +926,18 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
               </p>
             </div>
 
-            <button
-              onClick={() => setShowTeacherForm(true)}
-              className="px-4 py-2 bg-purple-900 hover:bg-purple-800 text-white font-bold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Tambah Catatan Guru Absen
-            </button>
+            {selectedDate < todayStr && currentUser?.role !== 'superadmin' ? (
+              <div className="flex items-center gap-1.5 bg-slate-100 text-slate-500 font-bold text-xs px-3.5 py-2 rounded-xl border border-slate-200">
+                <Lock className="w-4 h-4 text-slate-400" /> Input Susulan (Khusus Superadmin)
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowTeacherForm(true)}
+                className="px-4 py-2 bg-purple-900 hover:bg-purple-800 text-white font-bold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Tambah Catatan Guru Absen
+              </button>
+            )}
           </div>
 
           {/* Form Modal / Collapsible for Absent Teacher */}
