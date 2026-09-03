@@ -1,4 +1,221 @@
-import { ClassModel, Teacher, Student, PiketScheduleDay } from '../types';
+import { ClassModel, Teacher, Student, PiketScheduleDay, ViolationRule } from '../types';
+
+export const INITIAL_VIOLATION_RULES: ViolationRule[] = [
+  // 1. KEDISIPLINAN
+  {
+    id: 'rule-d01',
+    code: 'D01',
+    category: 'Kedisiplinan',
+    name: 'Terlambat hadir ke sekolah (1 - 15 Menit)',
+    points: 5,
+    defaultSanction: 'Teguran lisan, pencatatan di piket & pembinaan literasi/merapikan lingkungan',
+    description: 'Datang melewati batas bel masuk pukul 07.00 WIB'
+  },
+  {
+    id: 'rule-d02',
+    code: 'D02',
+    category: 'Kedisiplinan',
+    name: 'Terlambat hadir ke sekolah (> 15 Menit)',
+    points: 10,
+    defaultSanction: 'Surat izin masuk bersyarat, tugas pembersihan area piket, dan peringatan tertulis',
+    description: 'Datang lebih dari 15 menit setelah jam pelajaran dimulai'
+  },
+  {
+    id: 'rule-d03',
+    code: 'D03',
+    category: 'Kedisiplinan',
+    name: 'Membolos / Meninggalkan jam pelajaran KBM tanpa izin (Cabut)',
+    points: 20,
+    defaultSanction: 'Pemanggilan wali kelas, tugas mandiri mata pelajaran terkait, & pembinaan kedisiplinan',
+    description: 'Keluar kelas saat jam KBM berlangsung tanpa surat izin guru piket/pengajar'
+  },
+  {
+    id: 'rule-d04',
+    code: 'D04',
+    category: 'Kedisiplinan',
+    name: 'Keluar dari lingkungan/gerbang sekolah tanpa surat izin resmi Guru Piket',
+    points: 25,
+    defaultSanction: 'Panggilan wali kelas, surat pernyataan tidak mengulangi, dan notifikasi orang tua',
+    description: 'Menerobos gerbang sekolah atau memanjat pagar saat jam aktif sekolah'
+  },
+  {
+    id: 'rule-d05',
+    code: 'D05',
+    category: 'Kedisiplinan',
+    name: 'Tidak mengikuti Upacara Bendera / Apel Pagi / Tadarus & Dhuha',
+    points: 10,
+    defaultSanction: 'Baris di barisan khusus pembinaan upacara & tugas kebersihan',
+    description: 'Menghindar atau bersembunyi di kantin/toilet saat kegiatan pembiasaan pagi'
+  },
+  {
+    id: 'rule-d06',
+    code: 'D06',
+    category: 'Kedisiplinan',
+    name: 'Tidak masuk sekolah tanpa keterangan sah (Alfa / Bolos Sekolah)',
+    points: 10,
+    defaultSanction: 'Peringatan wali kelas & klarifikasi kehadiran dengan orang tua',
+    description: 'Absen tanpa surat dokter / surat resmi izin orang tua'
+  },
+
+  // 2. KERAPIHAN
+  {
+    id: 'rule-k01',
+    code: 'K01',
+    category: 'Kerapihan',
+    name: 'Seragam tidak sesuai ketentuan jadwal hari sekolah',
+    points: 10,
+    defaultSanction: 'Teguran lisan & diminta memakai seragam yang sesuai keesokan harinya',
+    description: 'Memakai seragam yang salah jadwal (misal Senin wajib Putih Abu-abu)'
+  },
+  {
+    id: 'rule-k02',
+    code: 'K02',
+    category: 'Kerapihan',
+    name: 'Atribut seragam tidak lengkap (Dasi, Ikat Pinggang, Kaos Kaki, Sepatu Hitam)',
+    points: 5,
+    defaultSanction: 'Pencatatan pelanggaran atribut & pembinaan kerapihan diri',
+    description: 'Tidak memakai dasi sekolah, ikat pinggang standar, atau sepatu tidak sesuai aturan'
+  },
+  {
+    id: 'rule-k03',
+    code: 'K03',
+    category: 'Kerapihan',
+    name: 'Baju seragam dikeluarkan / tidak rapi / rok/celana tidak standar',
+    points: 5,
+    defaultSanction: 'Merapikan seragam saat itu juga di hadapan guru piket',
+    description: 'Seragam ketat/pensil, baju dikeluarkan untuk putra, atau rok terlalu pendek'
+  },
+  {
+    id: 'rule-k04',
+    code: 'K04',
+    category: 'Kerapihan',
+    name: 'Rambut gondrong / tidak rapi / diwarnai / dicat (Siswa Putra)',
+    points: 15,
+    defaultSanction: 'Peringatan tertulis dengan batas waktu maksimal 2 hari untuk merapikan/menghitamkan',
+    description: 'Rambut menyentuh kerah baju, telinga, atau memakai warna rambut non-alami'
+  },
+  {
+    id: 'rule-k05',
+    code: 'K05',
+    category: 'Kerapihan',
+    name: 'Make-up berlebihan / Memakai perhiasan mencolok / Bertindik (Putra)',
+    points: 10,
+    defaultSanction: 'Menghapus riasan wajah / penahanan aksesoris & diserahkan kepada orang tua',
+    description: 'Lipstick/eyeliner tebal, kuteks kuku, anting bagi putra, atau aksesoris berlebihan'
+  },
+  {
+    id: 'rule-k06',
+    code: 'K06',
+    category: 'Kerapihan',
+    name: 'Memakai jaket/sweater/hoodie di dalam area KBM tanpa surat dispensasi medis',
+    points: 5,
+    defaultSanction: 'Penitipan jaket/hoodie di ruang piket sampai jam pulang sekolah',
+    description: 'Menggunakan pakaian luar di area kelas/sekolah saat cuaca normal'
+  },
+
+  // 3. ETIKA & PERILAKU
+  {
+    id: 'rule-e01',
+    code: 'E01',
+    category: 'Etika & Perilaku',
+    name: 'Menggunakan Handphone / Bermain Game saat KBM tanpa instruksi guru',
+    points: 10,
+    defaultSanction: 'Penyitaan HP sementara di ruang piket sampai jam kepulangan KBM',
+    description: 'Membuka media sosial/game saat pembelajaran tatap muka berlangsung'
+  },
+  {
+    id: 'rule-e02',
+    code: 'E02',
+    category: 'Etika & Perilaku',
+    name: 'Membuang sampah sembarangan / Tidak menjaga kebersihan kelas/sekolah',
+    points: 5,
+    defaultSanction: 'Kerja bakti pembersihan area sekitar / Operasi semut',
+    description: 'Membuang plastik makanan di laci meja atau area taman sekolah'
+  },
+  {
+    id: 'rule-e03',
+    code: 'E03',
+    category: 'Etika & Perilaku',
+    name: 'Berbicara kasar, kotor, atau bersikap tidak sopan kepada Guru/Karyawan',
+    points: 25,
+    defaultSanction: 'Pembinaan khusus guru BK, permohonan maaf tertulis, & panggilan wali kelas',
+    description: 'Mengumpat, berkata tidak pantas, atau melawan arahan guru secara sengaja'
+  },
+  {
+    id: 'rule-e04',
+    code: 'E04',
+    category: 'Etika & Perilaku',
+    name: 'Mencoret-coret fasilitas sekolah (Meja, Kursi, Pintu, Dinding Sekolah)',
+    points: 20,
+    defaultSanction: 'Membersihkan dan mengecat kembali fasilitas yang dirusak',
+    description: 'Vandalisme sarana prasarana sekolah'
+  },
+  {
+    id: 'rule-e05',
+    code: 'E05',
+    category: 'Etika & Perilaku',
+    name: 'Membuat keributan / Mengganggu kenyamanan kelas lain saat KBM',
+    points: 10,
+    defaultSanction: 'Teguran lisan & penugasan edukatif di perpustakaan/ruang piket',
+    description: 'Bermain bola di koridor atau berteriak-teriak saat jam belajar'
+  },
+
+  // 4. PELANGGARAN BERAT
+  {
+    id: 'rule-b01',
+    code: 'B01',
+    category: 'Pelanggaran Berat',
+    name: 'Merokok / Membawa Rokok / Vape / Pod di dalam dan radius 100m sekolah',
+    points: 50,
+    defaultSanction: 'Surat Peringatan 2 (SP 2), Pemanggilan Orang Tua Langsung, & Pembinaan Disiplin',
+    description: 'Kedapatan merokok tembakau ataupun rokok elektrik (vape)'
+  },
+  {
+    id: 'rule-b02',
+    code: 'B02',
+    category: 'Pelanggaran Berat',
+    name: 'Berkelahi / Memicu Tawuran Antar Pelajar / Membawa Senjata Tajam',
+    points: 100,
+    defaultSanction: 'Surat Peringatan 3 (SP 3) / Konferensi Kasus Pleno Dewan Guru / Skorsing Berat',
+    description: 'Tindakan kekerasan fisik secara berkelompok atau membawa senjata berbahaya'
+  },
+  {
+    id: 'rule-b03',
+    code: 'B03',
+    category: 'Pelanggaran Berat',
+    name: 'Perundungan (Bullying) Fisik, Verbal, atau Cyberbullying',
+    points: 75,
+    defaultSanction: 'Surat Peringatan 2 (SP 2), Pendampingan Khusus BK, & Panggilan Orang Tua',
+    description: 'Mengintimidasi, mempermalukan, atau menyakiti teman sebaya secara berulang'
+  },
+  {
+    id: 'rule-b04',
+    code: 'B04',
+    category: 'Pelanggaran Berat',
+    name: 'Membawa, Meminum Miras / Membawa / Mengedarkan Narkoba & Obat Terlarang',
+    points: 100,
+    defaultSanction: 'Konferensi Kasus & Dikembalikan Langsung kepada Orang Tua (Dikeluarkan)',
+    description: 'Penyalahgunaan zat psikotropika terlarang di lingkungan sekolah'
+  },
+  {
+    id: 'rule-b05',
+    code: 'B05',
+    category: 'Pelanggaran Berat',
+    name: 'Melakukan Tindakan Asusila / Membawa / Menyebarkan Konten Pornografi',
+    points: 100,
+    defaultSanction: 'Konferensi Kasus / Penyerahan kepada Orang Tua / Sanksi Berat',
+    description: 'Pelecehan seksual atau kepemilikan materi pornografi di lingkungan sekolah'
+  },
+  {
+    id: 'rule-b06',
+    code: 'B06',
+    category: 'Pelanggaran Berat',
+    name: 'Mencuri / Mengambil barang milik teman, guru, atau aset sekolah tanpa izin',
+    points: 50,
+    defaultSanction: 'Ganti rugi penuh, Surat Peringatan 2 (SP 2), & Pemanggilan Orang Tua',
+    description: 'Tindakan pencurian uang, perangkat elektronik, atau perlengkapan sekolah'
+  }
+];
 
 export const INITIAL_CLASSES: ClassModel[] = [
   // Kelas X

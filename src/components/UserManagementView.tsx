@@ -173,24 +173,22 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({ users, c
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white p-6 rounded-2xl shadow-lg border border-blue-900/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 bg-amber-500/20 text-amber-400 rounded-xl border border-amber-500/30">
-              <ShieldCheck className="w-6 h-6" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-              Kelola Pengguna & Otentikasi
-            </h1>
-          </div>
-          <p className="mt-1.5 text-xs sm:text-sm text-blue-200/90 font-medium max-w-2xl">
-            Area khusus <strong className="text-amber-400">Super Admin</strong> untuk menambahkan akun Guru Piket baru, mengubah username & password, serta mengatur hak akses pengguna.
+      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="space-y-1.5 max-w-2xl">
+          <span className="text-[11px] font-mono-num font-bold uppercase tracking-wider text-amber-400">
+            SMK EKONOMIKA DEPOK • HAK AKSES & OTENTIKASI
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Kelola Pengguna & Otentikasi
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed">
+            Area khusus <strong className="text-amber-400 font-semibold">Super Admin</strong> untuk menambahkan akun Guru Piket baru, mengatur kata sandi, serta otorisasi hak akses sistem.
           </p>
         </div>
 
         <button
           onClick={openAddModal}
-          className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl shadow-md flex items-center gap-2 text-xs sm:text-sm transition-all shrink-0 cursor-pointer"
+          className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-xl shadow-xs flex items-center gap-2 text-xs sm:text-sm transition-colors shrink-0 cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>Tambah User Baru</span>
@@ -199,33 +197,33 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({ users, c
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Pengguna</span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{users.length}</div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Pengguna</span>
+            <div className="text-2xl font-bold font-mono-num text-slate-900 mt-1">{users.length}</div>
           </div>
           <div className="p-3 bg-slate-100 text-slate-700 rounded-xl">
-            <Users className="w-6 h-6" />
+            <Users className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-amber-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Super Admin</span>
-            <div className="text-2xl font-black text-amber-950 mt-1">{countSuperAdmin}</div>
+            <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">Super Admin</span>
+            <div className="text-2xl font-bold font-mono-num text-slate-900 mt-1">{countSuperAdmin}</div>
           </div>
           <div className="p-3 bg-amber-50 text-amber-700 rounded-xl border border-amber-200">
-            <ShieldCheck className="w-6 h-6" />
+            <ShieldCheck className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-indigo-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider">Guru Piket</span>
-            <div className="text-2xl font-black text-indigo-950 mt-1">{countGuruPiket}</div>
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Guru Piket</span>
+            <div className="text-2xl font-bold font-mono-num text-slate-900 mt-1">{countGuruPiket}</div>
           </div>
-          <div className="p-3 bg-indigo-50 text-indigo-700 rounded-xl border border-indigo-200">
-            <UserCheck className="w-6 h-6" />
+          <div className="p-3 bg-slate-100 text-slate-700 rounded-xl border border-slate-200">
+            <UserCheck className="w-5 h-5" />
           </div>
         </div>
       </div>

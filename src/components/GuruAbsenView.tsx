@@ -18,10 +18,11 @@ import {
   CalendarRange,
   BarChart3
 } from 'lucide-react';
-import { AbsentTeacher, Teacher, ClassModel, UserAccount } from '../types';
+import { AbsentTeacher, Teacher, ClassModel, UserAccount, SchoolProfile } from '../types';
 import { addAbsentTeacher, updateAbsentTeacher, deleteAbsentTeacher } from '../lib/firebase';
 import { useTodayDate } from '../utils/date';
 import { Pagination } from './Pagination';
+import { KopSurat } from './KopSurat';
 import { RekapGuruMingguanView } from './RekapGuruMingguanView';
 import { RekapGuruBulananView } from './RekapGuruBulananView';
 
@@ -30,13 +31,15 @@ interface GuruAbsenViewProps {
   classes: ClassModel[];
   absentTeachers: AbsentTeacher[];
   currentUser: UserAccount | null;
+  schoolProfile?: SchoolProfile;
 }
 
 export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
   teachers,
   classes,
   absentTeachers,
-  currentUser
+  currentUser,
+  schoolProfile
 }) => {
   const isSuperadmin = currentUser?.role === 'superadmin';
   const todayStr = useTodayDate();
@@ -257,34 +260,34 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
         }
       `}</style>
 
-      {/* Header Banner - Harmonized with App Colorway */}
-      <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-blue-800/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <UserX className="w-6 h-6 text-amber-400 shrink-0" />
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Data Guru Berhalangan Hadir
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-blue-200 max-w-2xl">
+      {/* Header Banner - Executive Education Atmosphere */}
+      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
+        <div className="space-y-1.5 max-w-2xl">
+          <span className="text-[11px] font-mono-num font-bold uppercase tracking-wider text-amber-400">
+            {schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK'} • MONITORING GURU
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Data Guru Berhalangan Hadir
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed">
             Pencatatan resmi guru yang tidak hadir, mata pelajaran, kelas yang terdampak, jam KBM, serta ketersediaan tugas pengganti untuk piket harian.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             onClick={handlePrint}
-            className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-semibold text-xs rounded-xl transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
           >
-            <Printer className="w-4.5 h-4.5 text-blue-300" />
+            <Printer className="w-4 h-4 text-slate-300" />
             <span className="hidden sm:inline">Cetak Laporan</span>
           </button>
           
           <button
             onClick={handleOpenAddForm}
-            className="px-4.5 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 shadow-md hover:scale-102 cursor-pointer"
+            className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
           >
-            <Plus className="w-4.5 h-4.5" />
+            <Plus className="w-4 h-4" />
             <span>Catat Guru Absen</span>
           </button>
         </div>
@@ -294,37 +297,37 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 no-print">
         <button
           onClick={() => setGuruSubTab('harian')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
             guruSubTab === 'harian'
-              ? 'bg-blue-950 text-white shadow-sm'
+              ? 'bg-slate-900 text-white shadow-xs'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
           }`}
         >
-          <Calendar className="w-4 h-4" />
+          <Calendar className="w-3.5 h-3.5" />
           <span>Catat & Data Harian</span>
         </button>
 
         <button
           onClick={() => setGuruSubTab('mingguan')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
             guruSubTab === 'mingguan'
-              ? 'bg-blue-950 text-white shadow-sm'
+              ? 'bg-slate-900 text-white shadow-xs'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
           }`}
         >
-          <CalendarRange className="w-4 h-4" />
+          <CalendarRange className="w-3.5 h-3.5" />
           <span>Rekap Mingguan Guru</span>
         </button>
 
         <button
           onClick={() => setGuruSubTab('bulanan')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
             guruSubTab === 'bulanan'
-              ? 'bg-blue-950 text-white shadow-sm'
+              ? 'bg-slate-900 text-white shadow-xs'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
           }`}
         >
-          <BarChart3 className="w-4 h-4" />
+          <BarChart3 className="w-3.5 h-3.5" />
           <span>Rekap Bulanan Guru</span>
         </button>
       </div>
@@ -335,6 +338,7 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
           absentTeachers={absentTeachers}
           teachers={teachers}
           classes={classes}
+          schoolProfile={schoolProfile}
         />
       )}
 
@@ -343,6 +347,7 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
           absentTeachers={absentTeachers}
           teachers={teachers}
           classes={classes}
+          schoolProfile={schoolProfile}
         />
       )}
 
@@ -474,7 +479,7 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[92vh] overflow-y-auto flex flex-col my-auto">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-blue-950 to-indigo-900 text-white rounded-t-2xl flex items-center justify-between sticky top-0 z-10">
+            <div className="p-4 sm:p-5 bg-slate-900 text-white rounded-t-2xl flex items-center justify-between sticky top-0 z-10">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-blue-800/80 rounded-xl text-amber-300">
                   <UserX className="w-5 h-5" />
@@ -716,7 +721,7 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-6 py-2 bg-gradient-to-r from-blue-900 to-indigo-900 hover:from-blue-800 hover:to-indigo-800 text-white font-black rounded-xl text-xs shadow-md transition-all cursor-pointer"
+                  className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs shadow-md transition-all cursor-pointer"
                 >
                   {isSubmitting ? 'Menyimpan...' : editingId ? 'Update Data Guru' : 'Simpan Catatan Guru'}
                 </button>
@@ -729,13 +734,12 @@ export const GuruAbsenView: React.FC<GuruAbsenViewProps> = ({
       {/* Main Table / Print Section */}
       <div id="print-area" className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         {/* Printable Header Notice */}
-        <div className="hidden print:block p-4 border-b border-slate-300 text-center space-y-1">
-          <h2 className="text-lg font-black uppercase text-slate-900">
-            LAPORAN GURU BERHALANGAN HADIR
-          </h2>
-          <p className="text-xs font-bold text-slate-600">
-            Tanggal: {selectedDate} | Tanggal Cetak: {new Date().toLocaleDateString('id-ID')}
-          </p>
+        <div className="hidden print:block p-4 border-b border-slate-300">
+          <KopSurat 
+            schoolProfile={schoolProfile}
+            title="LAPORAN GURU BERHALANGAN HADIR"
+            subtitle={`Tanggal: ${selectedDate} | Tanggal Cetak: ${new Date().toLocaleDateString('id-ID')}`}
+          />
         </div>
 
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between no-print">

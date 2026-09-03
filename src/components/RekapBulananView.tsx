@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher } from '../types';
+import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher, SchoolProfile } from '../types';
 import { Pagination } from './Pagination';
 import { getStudentsInClass } from '../utils/classMatching';
 import { formatShortDate, formatDayShortDate, formatIndonesianDate } from '../utils/date';
@@ -13,6 +13,7 @@ interface RekapBulananViewProps {
   attendance: ClassAttendanceDoc[];
   permits: KBMPermit[];
   absentTeachers?: AbsentTeacher[];
+  schoolProfile?: SchoolProfile;
 }
 
 export interface StudentMonthlyOccurrence {
@@ -74,7 +75,8 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
   teachers = [],
   attendance,
   permits,
-  absentTeachers = []
+  absentTeachers = [],
+  schoolProfile
 }) => {
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1); // 1 - 12
@@ -83,6 +85,16 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'siswa' | 'guru' | 'kelas'>('siswa');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [copiedNotice, setCopiedNotice] = useState(false);
+
+  const schoolName = schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK';
+  const schoolAddress = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+  const postalCode = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+  const schoolPhone = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+  const schoolEmail = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+  const contactLine = [schoolAddress, postalCode, schoolPhone, schoolEmail].filter(Boolean).join(' | ');
+  const city = schoolProfile?.city || 'Depok';
+  const headmasterName = schoolProfile?.headmasterName || 'Kepala Sekolah';
+  const headmasterNip = schoolProfile?.headmasterNip || '-';
 
   const monthNames = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -321,7 +333,28 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
         'RINCIAN TANGGAL & ALASAN': stat.occurrences.map(o => `${o.date} [${o.reason} | ${o.className || 'Semua'} | ${o.taskDetail ? 'Tugas: ' + o.taskDetail : 'Tanpa Tugas'}]`).join('; ')
       }));
 
-      const worksheet = XLSX.utils.json_to_sheet(dataRows);
+      
+      // Inject Kop Surat
+      const schoolNameKop = (schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK').toUpperCase();
+      const schoolAddressKop = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+      const postalCodeKop = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+      const schoolPhoneKop = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+      const schoolEmailKop = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+      const contactLineKop = [schoolAddressKop, postalCodeKop, schoolPhoneKop, schoolEmailKop].filter(Boolean).join(' | ');
+      
+      const kopRows = [
+        [schoolProfile?.letterheadSubHeader?.toUpperCase() || ''],
+        [schoolProfile?.branchOfficeName?.toUpperCase() || ''],
+        [schoolNameKop],
+        [contactLineKop],
+        [''],
+        ['LAPORAN DATA REKAPITULASI']
+      ].filter(row => row[0] !== '');
+
+      const worksheet = XLSX.utils.json_to_sheet([]);
+      XLSX.utils.sheet_add_aoa(worksheet, kopRows, { origin: 'A1' });
+      XLSX.utils.sheet_add_json(worksheet, dataRows, { origin: 'A' + (kopRows.length + 2), skipHeader: false });
+  
       worksheet['!cols'] = [
         { wch: 5 },  // NO
         { wch: 28 }, // NAMA GURU
@@ -353,7 +386,28 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
       'CATATAN ALASAN': stat.notesList.join(' | ')
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(dataRows);
+    
+      // Inject Kop Surat
+      const schoolNameKop = (schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK').toUpperCase();
+      const schoolAddressKop = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+      const postalCodeKop = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+      const schoolPhoneKop = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+      const schoolEmailKop = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+      const contactLineKop = [schoolAddressKop, postalCodeKop, schoolPhoneKop, schoolEmailKop].filter(Boolean).join(' | ');
+      
+      const kopRows = [
+        [schoolProfile?.letterheadSubHeader?.toUpperCase() || ''],
+        [schoolProfile?.branchOfficeName?.toUpperCase() || ''],
+        [schoolNameKop],
+        [contactLineKop],
+        [''],
+        ['LAPORAN DATA REKAPITULASI']
+      ].filter(row => row[0] !== '');
+
+      const worksheet = XLSX.utils.json_to_sheet([]);
+      XLSX.utils.sheet_add_aoa(worksheet, kopRows, { origin: 'A1' });
+      XLSX.utils.sheet_add_json(worksheet, dataRows, { origin: 'A' + (kopRows.length + 2), skipHeader: false });
+  
     worksheet['!cols'] = [
       { wch: 5 },  // NO
       { wch: 12 }, // NIS
@@ -385,26 +439,60 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
     });
 
     // Header KOP Surat
+    const letterheadSubHeader = schoolProfile?.letterheadSubHeader || '';
+    const branchOfficeName = schoolProfile?.branchOfficeName || '';
+    let currentY = 14;
+
+    if (schoolProfile?.logoUrl) {
+      try {
+        const imgType = schoolProfile.logoUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+        doc.addImage(schoolProfile.logoUrl, imgType, 15, 10, 22, 22);
+      } catch (e) {
+        console.warn('Failed to add logo to PDF', e);
+      }
+    }
+
+    if (letterheadSubHeader) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(letterheadSubHeader.toUpperCase(), 105, currentY, { align: 'center' });
+      currentY += 4;
+    }
+    if (branchOfficeName) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text(branchOfficeName.toUpperCase(), 105, currentY, { align: 'center' });
+      currentY += 4;
+    }
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
-    doc.text('SMK EKONOMIKA DEPOK', 105, 15, { align: 'center' });
+    doc.text(schoolName.toUpperCase(), 105, currentY, { align: 'center' });
+    currentY += 5;
 
-    doc.setFontSize(10);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('SISTEM INFORMASI REKAPITULASI KETIDAKHADIRAN BULANAN GURU PIKET', 105, currentY, { align: 'center' });
+    currentY += 5;
+    
+    doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
-    doc.text('SISTEM INFORMASI REKAPITULASI KETIDAKHADIRAN GURU PIKET', 105, 21, { align: 'center' });
-    doc.text('Jl. Raya Sawangan No. 12, Depok, Jawa Barat | Telp: (021) 7751234', 105, 26, { align: 'center' });
+    doc.text(contactLine.substring(0, 110), 105, currentY, { align: 'center' });
+    currentY += 3;
 
     doc.setLineWidth(0.5);
-    doc.line(15, 29, 195, 29);
+    doc.line(15, currentY, 195, currentY);
     doc.setLineWidth(0.2);
-    doc.line(15, 30, 195, 30);
+    doc.line(15, currentY + 1, 195, currentY + 1);
+    currentY += 8;
 
     if (activeSubTab === 'guru') {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
-      doc.text(`LAPORAN REKAPITULASI GURU TIDAK HADIR BULAN ${monthLabel.toUpperCase()} ${selectedYear}`, 105, 38, { align: 'center' });
+      doc.setFontSize(11);
+      doc.text(`LAPORAN REKAPITULASI GURU TIDAK HADIR BULAN ${monthLabel.toUpperCase()} ${selectedYear}`, 105, currentY, { align: 'center' });
+      currentY += 8;
 
-      let startY = 48;
+      let startY = currentY;
       doc.setFillColor(30, 41, 59);
       doc.rect(15, startY, 180, 8, 'F');
       doc.setTextColor(255, 255, 255);
@@ -453,22 +541,43 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
       doc.text(`${totalGuruAbsenDays} Hari / Sesi`, 130, startY + 6);
       startY += 15;
 
-      doc.save(`Rekap_Bulanan_Guru_${monthLabel}_${selectedYear}.pdf`);
+      // Signatures
+      if (startY > 240) {
+        doc.addPage();
+        startY = 30;
+      }
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text('Mengetahui,', 25, startY);
+      doc.text(`Kepala ${schoolName}`, 25, startY + 5);
+      doc.text(headmasterName, 25, startY + 23);
+      doc.text(`NIP: ${headmasterNip}`, 25, startY + 28);
+
+      doc.text(`${city}, ` + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), 140, startY);
+      doc.text('Koordinator Guru Piket', 140, startY + 5);
+      doc.text('......................................................', 140, startY + 23);
+      doc.text('NIP: -', 140, startY + 28);
+
+      const schoolClean = schoolName.replace(/\s+/g, '_');
+      doc.save(`Rekap_Bulanan_Guru_${schoolClean}_${monthLabel}_${selectedYear}.pdf`);
       return;
     }
 
     // Report Meta Title for Students
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text(`LAPORAN REKAPITULASI ABSENSI BULAN ${monthLabel.toUpperCase()} ${selectedYear}`, 105, 38, { align: 'center' });
+    doc.setFontSize(11);
+    doc.text(`LAPORAN REKAPITULASI ABSENSI BULAN ${monthLabel.toUpperCase()} ${selectedYear}`, 105, currentY, { align: 'center' });
+    currentY += 6;
 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Filter Kelas: ${classNameLabel}`, 15, 45);
-    doc.text(`Tanggal Cetak: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`, 195, 45, { align: 'right' });
+    doc.text(`Filter Kelas: ${classNameLabel}`, 15, currentY);
+    doc.text(`Tanggal Cetak: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`, 195, currentY, { align: 'right' });
+    currentY += 6;
 
     // Table Header
-    let startY = 52;
+    let startY = currentY;
     doc.setFillColor(30, 41, 59);
     doc.rect(15, startY, 180, 8, 'F');
     doc.setTextColor(255, 255, 255);
@@ -537,20 +646,23 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.text('Mengetahui,', 25, startY);
-    doc.text('Kepala SMK Ekonomika Depok', 25, startY + 5);
-    doc.text('......................................................', 25, startY + 25);
+    doc.text(`Kepala ${schoolName}`, 25, startY + 5);
+    doc.text(headmasterName, 25, startY + 23);
+    doc.text(`NIP: ${headmasterNip}`, 25, startY + 28);
 
-    doc.text('Depok, ' + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), 140, startY);
+    doc.text(`${city}, ` + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), 140, startY);
     doc.text('Koordinator Guru Piket', 140, startY + 5);
-    doc.text('......................................................', 140, startY + 25);
+    doc.text('......................................................', 140, startY + 23);
+    doc.text('NIP: -', 140, startY + 28);
 
-    doc.save(`Rekap_Absensi_Bulanan_SMK_Ekonomika_${monthLabel}_${selectedYear}.pdf`);
+    const schoolClean = schoolName.replace(/\s+/g, '_');
+    doc.save(`Rekap_Absensi_Bulanan_${schoolClean}_${monthLabel}_${selectedYear}.pdf`);
   };
 
   // EXPORT 3: TSV Clipboard
   const handleCopyForGoogleSheets = () => {
     if (activeSubTab === 'guru') {
-      let tsv = `REKAP GURU TIDAK HADIR BULAN ${monthLabel.toUpperCase()} ${selectedYear} - SMK EKONOMIKA DEPOK\t\t\t\t\t\n\n`;
+      let tsv = `REKAP GURU TIDAK HADIR BULAN ${monthLabel.toUpperCase()} ${selectedYear} - ${schoolName.toUpperCase()}\t\t\t\t\t\n\n`;
       tsv += `NO\tNAMA GURU\tMAPEL\tKELAS\tTOTAL HARI\tRINCIAN TANGGAL & ALASAN\n`;
       teacherMonthlyStatsList.forEach((stat, idx) => {
         const datesDetail = stat.occurrences.map(o => `${o.date} (${o.reason} | ${o.className || 'Semua'} | ${o.taskDetail || 'Tanpa Tugas'})`).join('; ');
@@ -563,7 +675,7 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
       return;
     }
 
-    let tsv = `REKAP ABSENSI SISWA BULAN ${monthLabel.toUpperCase()} ${selectedYear} - SMK EKONOMIKA DEPOK\t\t\t\t\t\t\t\t\t\n`;
+    let tsv = `REKAP ABSENSI SISWA BULAN ${monthLabel.toUpperCase()} ${selectedYear} - ${schoolName.toUpperCase()}\t\t\t\t\t\t\t\t\t\n`;
     tsv += `Kelas: ${classNameLabel}\t\t\t\t\t\t\t\t\t\n\n`;
     tsv += `NO\tNIS\tNAMA SISWA\tKELAS\tSAKIT\tIZIN\tALFA\tTOTAL TIDAK MASUK\tTANGGAL RINCIAN\tCATATAN ALASAN\n`;
 
@@ -584,7 +696,7 @@ export const RekapBulananView: React.FC<RekapBulananViewProps> = ({
       <div className="bg-slate-900 text-white rounded-2xl p-5 sm:p-6 border border-slate-800 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-amber-400 block">
-            SMK EKONOMIKA DEPOK • REKAPITULASI BULANAN
+            {schoolName} • REKAPITULASI BULANAN
           </span>
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
             Laporan Rekapitulasi Bulanan

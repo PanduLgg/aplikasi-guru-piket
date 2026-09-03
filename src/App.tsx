@@ -8,14 +8,32 @@ import { IzinKBMView } from './components/IzinKBMView';
 import { GuruAbsenView } from './components/GuruAbsenView';
 import { RekapMingguanView } from './components/RekapMingguanView';
 import { RekapBulananView } from './components/RekapBulananView';
+import { PelanggaranView } from './components/PelanggaranView';
+import { RekapPelanggaranView } from './components/RekapPelanggaranView';
 import { MasterDataView } from './components/MasterDataView';
 import { UserManagementView } from './components/UserManagementView';
 import { PanduanView } from './components/PanduanView';
 import { LoginPage } from './components/LoginPage';
 import { Loader2, LogOut, Clock } from 'lucide-react';
 
-import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher, UserAccount, PiketScheduleDay, AcademicYearConfig } from './types';
+import { 
+  Student, 
+  ClassModel, 
+  Teacher, 
+  ClassAttendanceDoc, 
+  KBMPermit, 
+  AbsentTeacher, 
+  UserAccount, 
+  PiketScheduleDay, 
+  AcademicYearConfig, 
+  TeacherMapping,
+  StudentViolationRecord,
+  ViolationRule,
+  SchoolProfile,
+  DEFAULT_SCHOOL_PROFILE
+} from './types';
 import { PIKET_SCHEDULE } from './data/initialData';
+import { INITIAL_TEACHER_MAPPINGS, INITIAL_SCHEDULE_MATRIX } from './data/scheduleInitialData';
 import { 
   seedInitialDataIfEmpty,
   subscribeClasses,
@@ -27,6 +45,11 @@ import {
   subscribeUsers,
   subscribeSchedule,
   subscribeAcademicConfig,
+  subscribeScheduleMatrix,
+  subscribeTeacherMappings,
+  subscribeViolations,
+  subscribeViolationRules,
+  subscribeSchoolProfile,
   getOrCreateDeviceId,
   registerUserDeviceSession,
   unregisterUserDeviceSession
@@ -84,6 +107,11 @@ export function App() {
   const [absentTeachers, setAbsentTeachers] = useState<AbsentTeacher[]>([]);
   const [piketSchedule, setPiketSchedule] = useState<Record<string, PiketScheduleDay>>(PIKET_SCHEDULE);
   const [academicConfig, setAcademicConfig] = useState<AcademicYearConfig>({ academicYear: '2026/2027', semester: 'Ganjil' });
+  const [scheduleMatrix, setScheduleMatrix] = useState<Record<string, Record<string, string>>>(INITIAL_SCHEDULE_MATRIX);
+  const [teacherMappings, setTeacherMappings] = useState<TeacherMapping[]>(INITIAL_TEACHER_MAPPINGS);
+  const [violations, setViolations] = useState<StudentViolationRecord[]>([]);
+  const [violationRules, setViolationRules] = useState<ViolationRule[]>([]);
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(DEFAULT_SCHOOL_PROFILE);
 
 
   // Update session active time
@@ -171,6 +199,11 @@ export function App() {
     const unsubAbsentTeachers = subscribeAbsentTeachers((data) => setAbsentTeachers(data));
     const unsubSchedule = subscribeSchedule((data) => setPiketSchedule(data));
     const unsubAcademic = subscribeAcademicConfig((config) => setAcademicConfig(config));
+    const unsubScheduleMatrix = subscribeScheduleMatrix((data) => setScheduleMatrix(data));
+    const unsubTeacherMappings = subscribeTeacherMappings((data) => setTeacherMappings(data));
+    const unsubViolations = subscribeViolations((data) => setViolations(data));
+    const unsubViolationRules = subscribeViolationRules((data) => setViolationRules(data));
+    const unsubSchoolProfile = subscribeSchoolProfile((profile) => setSchoolProfile(profile));
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -188,6 +221,11 @@ export function App() {
       unsubAbsentTeachers();
       unsubSchedule();
       unsubAcademic();
+      unsubScheduleMatrix();
+      unsubTeacherMappings();
+      unsubViolations();
+      unsubViolationRules();
+      unsubSchoolProfile();
     };
 
   }, []);
@@ -287,7 +325,7 @@ export function App() {
             </div>
           </div>
         )}
-        <LoginPage users={users} onLogin={handleLogin} />
+        <LoginPage users={users} onLogin={handleLogin} schoolProfile={schoolProfile} />
       </>
     );
   }
@@ -329,6 +367,7 @@ export function App() {
         currentUser={currentUser}
         onLogout={handleLogout}
         academicConfig={academicConfig}
+        schoolProfile={schoolProfile}
       />
 
 
@@ -343,6 +382,7 @@ export function App() {
             absentTeachers={absentTeachers}
             piketSchedule={piketSchedule}
             setActiveTab={(tab) => setActiveTab(tab)}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -357,6 +397,7 @@ export function App() {
             piketSchedule={piketSchedule}
             currentUser={currentUser}
             setActiveTab={handleNavigateToAbsensi}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -371,6 +412,7 @@ export function App() {
             initialSelectedDate={targetDateForAbsensi}
             currentUser={currentUser}
             piketSchedule={piketSchedule}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -380,6 +422,19 @@ export function App() {
             classes={classes}
             permits={permits}
             currentUser={currentUser}
+            initialSubTab="surat_izin"
+            schoolProfile={schoolProfile}
+          />
+        )}
+
+        {effectiveTab === 'rekap_izin_kbm' && (
+          <IzinKBMView
+            students={students}
+            classes={classes}
+            permits={permits}
+            currentUser={currentUser}
+            initialSubTab="rekap_izin"
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -389,6 +444,7 @@ export function App() {
             classes={classes}
             absentTeachers={absentTeachers}
             currentUser={currentUser}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -400,6 +456,7 @@ export function App() {
             attendance={attendance}
             permits={permits}
             absentTeachers={absentTeachers}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -411,6 +468,29 @@ export function App() {
             attendance={attendance}
             permits={permits}
             absentTeachers={absentTeachers}
+            schoolProfile={schoolProfile}
+          />
+        )}
+
+        {effectiveTab === 'pelanggaran' && (
+          <PelanggaranView
+            students={students}
+            classes={classes}
+            violationRules={violationRules}
+            violations={violations}
+            currentUser={currentUser}
+            schoolProfile={schoolProfile}
+          />
+        )}
+
+        {effectiveTab === 'rekap_pelanggaran' && (
+          <RekapPelanggaranView
+            students={students}
+            classes={classes}
+            violationRules={violationRules}
+            violations={violations}
+            academicConfig={academicConfig}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -419,8 +499,11 @@ export function App() {
             students={students}
             classes={classes}
             teachers={teachers}
+            violationRules={violationRules}
             piketSchedule={piketSchedule}
             academicConfig={academicConfig}
+            teacherMappings={teacherMappings}
+            schoolProfile={schoolProfile}
           />
         )}
 
@@ -436,7 +519,7 @@ export function App() {
       </main>
 
       {/* Footer */}
-      <Footer />
+      <Footer schoolProfile={schoolProfile} />
     </div>
   );
 }

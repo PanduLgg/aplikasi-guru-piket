@@ -113,7 +113,7 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
           {/* Periods Table */}
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-black tracking-wider border-b border-slate-200">
+              <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Jam Ke</th>
                   <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Waktu Pelaksanaan</th>
@@ -128,17 +128,17 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
                       key={idx}
                       className={
                         isSpecial
-                          ? 'bg-amber-50/70 text-amber-950 font-bold'
+                          ? 'bg-amber-50/60 text-amber-950 font-semibold'
                           : 'hover:bg-slate-50 text-slate-800'
                       }
                     >
                       <td className="px-3 sm:px-4 py-2.5 whitespace-nowrap">
                         {p.periodNumber === 0 ? (
-                          <span className="px-2 py-0.5 bg-slate-200 text-slate-800 rounded font-bold text-xs inline-block whitespace-nowrap">
+                          <span className="px-2 py-0.5 bg-slate-200 text-slate-800 rounded font-semibold text-xs inline-block whitespace-nowrap">
                             Jam 0
                           </span>
                         ) : p.periodNumber > 0 ? (
-                          <span className="font-bold text-slate-900 whitespace-nowrap font-mono">
+                          <span className="font-semibold text-slate-900 whitespace-nowrap font-mono-num">
                             Ke-{p.periodNumber}
                           </span>
                         ) : (
@@ -147,7 +147,7 @@ export const FutureSchedulePreview: React.FC<FutureSchedulePreviewProps> = ({ pi
                           </span>
                         )}
                       </td>
-                      <td className="px-3 sm:px-4 py-2.5 font-mono text-slate-900 font-bold whitespace-nowrap">
+                      <td className="px-3 sm:px-4 py-2.5 font-mono-num text-slate-900 font-semibold whitespace-nowrap">
                         {p.startTime && p.endTime ? `${p.startTime.replace(':', '.')} - ${p.endTime.replace(':', '.')}` : p.timeRange}
                       </td>
                       <td className="px-3 sm:px-4 py-2.5">

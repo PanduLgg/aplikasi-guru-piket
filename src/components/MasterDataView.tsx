@@ -28,12 +28,41 @@ import {
   Check,
   RotateCcw,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  RefreshCw,
+  Palette,
+  Layers,
+  Link2,
+  Tag,
+  ShieldAlert,
+  SlidersHorizontal,
+  Building2,
+  Landmark,
+  Mail,
+  Phone,
+  Globe,
+  MapPin,
+  FileText,
+  Printer
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { Student, ClassModel, Teacher, PiketScheduleDay, KBMPeriod, AcademicYearConfig } from '../types';
+import { 
+  Student, 
+  ClassModel, 
+  Teacher, 
+  PiketScheduleDay, 
+  KBMPeriod, 
+  AcademicYearConfig, 
+  TeacherMapping, 
+  TeacherSubjectDetail, 
+  COLOR_PRESETS,
+  ViolationRule,
+  SchoolProfile,
+  DEFAULT_SCHOOL_PROFILE
+} from '../types';
 import { PIKET_SCHEDULE } from '../data/initialData';
 import { Pagination } from './Pagination';
+import { KopSurat } from './KopSurat';
 import { 
   addStudent, 
   updateStudent,
@@ -50,25 +79,106 @@ import {
   updateDaySchedule,
   saveFullSchedule,
   updateAcademicConfig,
-  batchUpdateStudents
+  batchUpdateStudents,
+  syncAllTeachersAndMappings,
+  diagnoseAndRepairDatabase,
+  exportFullDatabaseJSON,
+  importFullDatabaseJSON,
+  validateFirestoreConnection,
+  saveViolationRule,
+  deleteViolationRule,
+  resetViolationRulesToDefault,
+  updateSchoolProfile,
+  resetSchoolProfileToDefault,
+  DatabaseDiagnosticResult
 } from '../lib/firebase';
 
 interface MasterDataViewProps {
   students: Student[];
   classes: ClassModel[];
   teachers: Teacher[];
+  violationRules?: ViolationRule[];
   piketSchedule?: Record<string, PiketScheduleDay>;
   academicConfig?: AcademicYearConfig;
+  teacherMappings?: TeacherMapping[];
+  schoolProfile?: SchoolProfile;
 }
 
 export const MasterDataView: React.FC<MasterDataViewProps> = ({
   students,
   classes,
   teachers,
+  violationRules = [],
   piketSchedule,
-  academicConfig = { academicYear: '2026/2027', semester: 'Ganjil' }
+  academicConfig = { academicYear: '2026/2027', semester: 'Ganjil' },
+  teacherMappings = [],
+  schoolProfile
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'students' | 'teachers' | 'classes' | 'tahun_ajaran' | 'schedule_kbm' | 'piket_teachers' | 'import'>('students');
+  const [activeSubTab, setActiveSubTab] = useState<'school_profile' | 'students' | 'teachers' | 'classes' | 'violation_rules' | 'tahun_ajaran' | 'schedule_kbm' | 'piket_teachers' | 'import'>('school_profile');
+
+  // School Profile Configuration State
+  const [profileForm, setProfileForm] = useState<SchoolProfile>(schoolProfile || DEFAULT_SCHOOL_PROFILE);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState('');
+
+  // Sync state if schoolProfile prop updates from Firestore realtime subscription
+  useEffect(() => {
+    if (schoolProfile) {
+      setProfileForm(schoolProfile);
+    }
+  }, [schoolProfile]);
+
+  const handleSaveSchoolProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingProfile(true);
+    setProfileSaveSuccess(false);
+    setProfileSaveError('');
+
+    try {
+      if (!profileForm.schoolName.trim()) {
+        throw new Error('Nama sekolah tidak boleh kosong.');
+      }
+      await updateSchoolProfile(profileForm);
+      setProfileSaveSuccess(true);
+      setTimeout(() => setProfileSaveSuccess(false), 5000);
+    } catch (err: any) {
+      console.error('Error saving school profile:', err);
+      setProfileSaveError(err.message || 'Gagal menyimpan profil sekolah ke database.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleResetSchoolProfile = async () => {
+    if (window.confirm('Kembalikan data profil dan identitas sekolah ke pengaturan bawaan standar?')) {
+      setIsSavingProfile(true);
+      setProfileSaveError('');
+      try {
+        await resetSchoolProfileToDefault();
+        setProfileForm(DEFAULT_SCHOOL_PROFILE);
+        setProfileSaveSuccess(true);
+        setTimeout(() => setProfileSaveSuccess(false), 4000);
+      } catch (err: any) {
+        setProfileSaveError(err.message || 'Gagal mereset profil');
+      } finally {
+        setIsSavingProfile(false);
+      }
+    }
+  };
+
+  // Violation Rules States
+  const [showRuleForm, setShowRuleForm] = useState(false);
+  const [newRuleCode, setNewRuleCode] = useState('');
+  const [newRuleName, setNewRuleName] = useState('');
+  const [newRuleCategory, setNewRuleCategory] = useState<'Kedisiplinan' | 'Kerapihan' | 'Etika & Perilaku' | 'Pelanggaran Berat'>('Kedisiplinan');
+  const [newRulePoints, setNewRulePoints] = useState<number>(5);
+  const [newRuleDefaultSanction, setNewRuleDefaultSanction] = useState('');
+  const [newRuleDescription, setNewRuleDescription] = useState('');
+  const [editingRule, setEditingRule] = useState<ViolationRule | null>(null);
+  const [ruleSearchTerm, setRuleSearchTerm] = useState('');
+  const [ruleCategoryFilter, setRuleCategoryFilter] = useState('');
+  const [ruleSuccessMsg, setRuleSuccessMsg] = useState<string | null>(null);
 
 
   // Single Add Forms per-kolom
@@ -82,11 +192,17 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   const [newTeacherCode, setNewTeacherCode] = useState('');
   const [newTeacherName, setNewTeacherName] = useState('');
   const [newTeacherSubject, setNewTeacherSubject] = useState('');
+  const [newTeacherColorPreset, setNewTeacherColorPreset] = useState('blue');
+  const [newTeacherSubjects, setNewTeacherSubjects] = useState<TeacherSubjectDetail[]>([]);
 
   const [showClassForm, setShowClassForm] = useState(false);
   const [newClassName, setNewClassName] = useState('');
   const [newClassGrade, setNewClassGrade] = useState<'X' | 'XI' | 'XII'>('X');
   const [newClassDept, setNewClassDept] = useState('AKL');
+
+  // Teacher Sync States
+  const [isSyncingTeachers, setIsSyncingTeachers] = useState(false);
+  const [syncTeacherSuccessMsg, setSyncTeacherSuccessMsg] = useState<string | null>(null);
 
   // Edit States
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
@@ -99,6 +215,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   const [editTeacherCode, setEditTeacherCode] = useState('');
   const [editTeacherName, setEditTeacherName] = useState('');
   const [editTeacherSubject, setEditTeacherSubject] = useState('');
+  const [editTeacherColorPreset, setEditTeacherColorPreset] = useState('blue');
+  const [editTeacherSubjects, setEditTeacherSubjects] = useState<TeacherSubjectDetail[]>([]);
 
   const [editingClass, setEditingClass] = useState<ClassModel | null>(null);
   const [editClassName, setEditClassName] = useState('');
@@ -110,6 +228,14 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   const [csvText, setCsvText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Database Diagnostic & Repair States
+  const [isDiagnosing, setIsDiagnosing] = useState(false);
+  const [diagnosticResult, setDiagnosticResult] = useState<DatabaseDiagnosticResult | null>(null);
+  const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
+  const [dbStatusMsg, setDbStatusMsg] = useState<string | null>(null);
+  const [isExportingJSON, setIsExportingJSON] = useState(false);
+  const [isImportingJSON, setIsImportingJSON] = useState(false);
 
   // KBM Schedule & Guru Piket Management States
   const currentScheduleMap = piketSchedule || PIKET_SCHEDULE;
@@ -665,12 +791,15 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
     if (teacherSearchTerm.trim()) {
       const q = teacherSearchTerm.toLowerCase().trim();
-      result = result.filter(
-        (t) =>
-          t.name.toLowerCase().includes(q) ||
-          t.code.toLowerCase().includes(q) ||
-          t.subject.toLowerCase().includes(q)
-      );
+      result = result.filter((t) => {
+        const matchName = t.name.toLowerCase().includes(q);
+        const matchCode = t.code.toLowerCase().includes(q);
+        const matchSubject = t.subject.toLowerCase().includes(q);
+        const matchSubjects = t.subjects?.some(
+          (s) => s.subjectName.toLowerCase().includes(q) || s.fullCode.toLowerCase().includes(q)
+        );
+        return matchName || matchCode || matchSubject || matchSubjects;
+      });
     }
 
     result.sort((a, b) => {
@@ -986,11 +1115,45 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     }
   };
 
+  const handleSyncAllTeachers = async () => {
+    try {
+      setIsSyncingTeachers(true);
+      setSyncTeacherSuccessMsg(null);
+      const res = await syncAllTeachersAndMappings();
+      const parts: string[] = [`Sinkronisasi selesai: ${res.syncedTeachersCount} guru aktif diselaraskan.`];
+      if (res.duplicateTeachersDeleted > 0) parts.push(`Dihapus ${res.duplicateTeachersDeleted} duplikasi guru.`);
+      if (res.duplicateStudentsDeleted > 0) parts.push(`Dihapus ${res.duplicateStudentsDeleted} duplikasi siswa.`);
+      if (res.orphanedMappingsDeleted > 0) parts.push(`Dibersihkan ${res.orphanedMappingsDeleted} kode usang.`);
+      setSyncTeacherSuccessMsg(parts.join(' '));
+      setTimeout(() => setSyncTeacherSuccessMsg(null), 5000);
+    } catch (err) {
+      console.error('Error syncing teachers:', err);
+      alert('Gagal melakukan sinkronisasi database guru: ' + err);
+    } finally {
+      setIsSyncingTeachers(false);
+    }
+  };
+
+  const getPresetByVal = (val?: string) => {
+    if (!val) return COLOR_PRESETS[1]; // default Biru Royal
+    return COLOR_PRESETS.find(p => p.id === val || p.name === val || p.id === val.toLowerCase()) || COLOR_PRESETS[1];
+  };
+
   const openEditTeacher = (t: Teacher) => {
+    const num = parseInt(t.code, 10);
+    const mapping = teacherMappings?.find((m) => m.teacherNumber === num);
+    const preset = getPresetByVal(mapping?.colorPreset || t.colorPreset || 'blue');
     setEditingTeacher(t);
     setEditTeacherCode(t.code);
     setEditTeacherName(t.name);
     setEditTeacherSubject(t.subject);
+    setEditTeacherColorPreset(preset.id);
+    const existingSubs = (mapping?.subjects && mapping.subjects.length > 0)
+      ? mapping.subjects
+      : (t.subjects && t.subjects.length > 0
+        ? t.subjects
+        : [{ codeLetter: '', fullCode: t.code, subjectName: t.subject, category: 'Kejuruan' }]);
+    setEditTeacherSubjects(existingSubs);
   };
 
   const handleSaveEditTeacher = async (e: React.FormEvent) => {
@@ -1000,11 +1163,38 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     try {
       const oldName = editingTeacher.name;
       const newName = editTeacherName.trim();
+      const code = (editTeacherCode || '0').trim();
+      const preset = getPresetByVal(editTeacherColorPreset);
+
+      // Clean up and format subjects (if empty, default to single subject without suffix)
+      let finalSubjects = editTeacherSubjects;
+      if (!finalSubjects || finalSubjects.length === 0) {
+        finalSubjects = [{
+          codeLetter: '',
+          fullCode: code,
+          subjectName: editTeacherSubject.trim(),
+          category: 'Kejuruan'
+        }];
+      } else {
+        finalSubjects = finalSubjects.map(sub => {
+          const codeLetter = (sub.codeLetter || '').trim().toUpperCase();
+          return {
+            codeLetter,
+            fullCode: codeLetter ? `${code}${codeLetter}` : code,
+            subjectName: sub.subjectName?.trim() || editTeacherSubject.trim(),
+            category: sub.category || 'Kejuruan'
+          };
+        });
+      }
 
       await updateTeacher(editingTeacher.id, {
-        code: editTeacherCode,
+        code,
         name: newName,
-        subject: editTeacherSubject
+        subject: editTeacherSubject.trim(),
+        colorPreset: preset.id,
+        textColor: preset.textColor,
+        bgColor: preset.bgColor,
+        subjects: finalSubjects
       });
 
       // Automatically update teacher name in piket schedule if name was changed
@@ -1022,9 +1212,12 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         }
       }
 
+      setSyncTeacherSuccessMsg(`Data Guru ${newName} & Kode Jadwal berhasil diselaraskan!`);
+      setTimeout(() => setSyncTeacherSuccessMsg(null), 3500);
       setEditingTeacher(null);
     } catch (err) {
       console.error('Error updating teacher:', err);
+      alert('Gagal menyimpan perubahan guru: ' + err);
     }
   };
 
@@ -1101,18 +1294,45 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       alert('Mohon isi nama guru dan mata pelajaran');
       return;
     }
+    const preset = getPresetByVal(newTeacherColorPreset);
+    const code = (newTeacherCode || String(teachers.length + 1)).trim();
     try {
+      let finalSubjects = newTeacherSubjects;
+      if (!finalSubjects || finalSubjects.length === 0) {
+        finalSubjects = [
+          { codeLetter: '', fullCode: code, subjectName: newTeacherSubject.trim(), category: 'Kejuruan' }
+        ];
+      } else {
+        finalSubjects = finalSubjects.map(sub => {
+          const codeLetter = (sub.codeLetter || '').trim().toUpperCase();
+          return {
+            codeLetter,
+            fullCode: codeLetter ? `${code}${codeLetter}` : code,
+            subjectName: sub.subjectName?.trim() || newTeacherSubject.trim(),
+            category: sub.category || 'Kejuruan'
+          };
+        });
+      }
+
       await addTeacher({
-        code: newTeacherCode || String(teachers.length + 1),
-        name: newTeacherName,
-        subject: newTeacherSubject
+        code,
+        name: newTeacherName.trim(),
+        subject: newTeacherSubject.trim(),
+        colorPreset: preset.id,
+        textColor: preset.textColor,
+        bgColor: preset.bgColor,
+        subjects: finalSubjects
       });
       setShowTeacherForm(false);
       setNewTeacherCode('');
       setNewTeacherName('');
       setNewTeacherSubject('');
+      setNewTeacherSubjects([]);
+      setSyncTeacherSuccessMsg(`Guru ${newTeacherName} & Kode Jadwal berhasil ditambahkan!`);
+      setTimeout(() => setSyncTeacherSuccessMsg(null), 3500);
     } catch (err) {
       console.error('Error adding teacher:', err);
+      alert('Gagal menambah guru: ' + err);
     }
   };
 
@@ -1132,6 +1352,99 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       console.error('Error adding class:', err);
     }
   };
+
+  // Violation Rules Handlers
+  const handleAddRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRuleCode.trim() || !newRuleName.trim()) return;
+    try {
+      const generatedId = `rule_${newRuleCode.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
+      await saveViolationRule({
+        id: generatedId,
+        code: newRuleCode.trim().toUpperCase(),
+        name: newRuleName.trim(),
+        category: newRuleCategory,
+        points: Number(newRulePoints) || 5,
+        defaultSanction: newRuleDefaultSanction.trim(),
+        description: newRuleDescription.trim()
+      });
+      setShowRuleForm(false);
+      setNewRuleCode('');
+      setNewRuleName('');
+      setNewRuleCategory('Kedisiplinan');
+      setNewRulePoints(5);
+      setNewRuleDefaultSanction('');
+      setNewRuleDescription('');
+      setRuleSuccessMsg('Aturan pelanggaran baru berhasil disimpan ke database!');
+      setTimeout(() => setRuleSuccessMsg(null), 3500);
+    } catch (err) {
+      console.error('Error adding violation rule:', err);
+      alert('Gagal menambahkan aturan pelanggaran.');
+    }
+  };
+
+  const handleSaveEditRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRule) return;
+    try {
+      await saveViolationRule({
+        ...editingRule,
+        code: editingRule.code.trim().toUpperCase(),
+        name: editingRule.name.trim(),
+        category: editingRule.category,
+        points: Number(editingRule.points) || 5,
+        defaultSanction: editingRule.defaultSanction || '',
+        description: editingRule.description || ''
+      });
+      setEditingRule(null);
+      setRuleSuccessMsg('Perubahan aturan pelanggaran berhasil diperbarui!');
+      setTimeout(() => setRuleSuccessMsg(null), 3500);
+    } catch (err) {
+      console.error('Error updating violation rule:', err);
+      alert('Gagal mengubah aturan pelanggaran.');
+    }
+  };
+
+  const handleDeleteRule = async (id: string, name: string) => {
+    if (!confirm(`Apakah Anda yakin ingin menghapus aturan pelanggaran "${name}"?`)) return;
+    try {
+      await deleteViolationRule(id);
+      setRuleSuccessMsg(`Aturan pelanggaran "${name}" berhasil dihapus.`);
+      setTimeout(() => setRuleSuccessMsg(null), 3000);
+    } catch (err) {
+      console.error('Error deleting violation rule:', err);
+      alert('Gagal menghapus aturan pelanggaran.');
+    }
+  };
+
+  const handleResetRules = async () => {
+    if (!confirm('Kembalikan seluruh daftar aturan pelanggaran dan poin ke standar SMK EKONOMIKA DEPOK?')) return;
+    try {
+      await resetViolationRulesToDefault();
+      setRuleSuccessMsg('Daftar aturan pelanggaran berhasil di-reset ke standar SMK Ekonomika Depok!');
+      setTimeout(() => setRuleSuccessMsg(null), 4000);
+    } catch (err) {
+      console.error('Error resetting violation rules:', err);
+      alert('Gagal mereset aturan pelanggaran.');
+    }
+  };
+
+  const filteredViolationRules = React.useMemo(() => {
+    let list = [...violationRules];
+    if (ruleCategoryFilter) {
+      list = list.filter(r => r.category === ruleCategoryFilter);
+    }
+    if (ruleSearchTerm.trim()) {
+      const q = ruleSearchTerm.toLowerCase().trim();
+      list = list.filter(r => 
+        r.name.toLowerCase().includes(q) ||
+        r.code.toLowerCase().includes(q) ||
+        (r.defaultSanction && r.defaultSanction.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  }, [violationRules, ruleCategoryFilter, ruleSearchTerm]);
+
 
   // Download Excel (.xlsx) Templates
   const downloadStudentXLSXTemplate = () => {
@@ -1209,6 +1522,86 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  // Run Database Diagnostic & Auto Repair
+  const handleRunDatabaseDiagnosis = async () => {
+    setIsDiagnosing(true);
+    setDbStatusMsg(null);
+    try {
+      const result = await diagnoseAndRepairDatabase();
+      setDiagnosticResult(result);
+      setShowDiagnosticModal(true);
+      setDbStatusMsg('Diagnostik & sinkronisasi database selesai!');
+    } catch (err) {
+      console.error('Error running database diagnostic:', err);
+      alert('Gagal menjalankan diagnostik database.');
+    } finally {
+      setIsDiagnosing(false);
+    }
+  };
+
+  // Export Full Cloud Database as structured JSON
+  const handleExportDatabaseJSON = async () => {
+    setIsExportingJSON(true);
+    try {
+      const jsonStr = await exportFullDatabaseJSON();
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      link.setAttribute('download', `Backup_Database_SMK_Ekonomika_Depok_${dateStr}.json`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setDbStatusMsg('File cadangan JSON database berhasil diunduh!');
+      setTimeout(() => setDbStatusMsg(null), 4000);
+    } catch (err) {
+      console.error('Export JSON error:', err);
+      alert('Gagal mengekspor file cadangan database JSON.');
+    } finally {
+      setIsExportingJSON(false);
+    }
+  };
+
+  // Handle Full JSON Import File
+  const handleImportDatabaseJSONFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!confirm(`PERINGATAN PEMULIHAN DATABASE:\nAnda akan memulihkan data Cloud Firestore dari file cadangan "${file.name}".\n\nLanjutkan pemulihan database?`)) {
+      e.target.value = '';
+      return;
+    }
+
+    setIsImportingJSON(true);
+    setDbStatusMsg(null);
+    try {
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const text = event.target?.result as string;
+        if (!text) {
+          alert('File cadangan JSON kosong atau tidak dapat dibaca.');
+          setIsImportingJSON(false);
+          return;
+        }
+        const res = await importFullDatabaseJSON(text);
+        if (res.success) {
+          alert(`Pemulihan Berhasil!\n${res.message}\nTotal koleksi dipulihkan: ${Object.keys(res.restoredCounts).length}`);
+          setDbStatusMsg('Database berhasil dipulihkan dari cadangan JSON!');
+        } else {
+          alert(`Gagal memulihkan database: ${res.message}`);
+        }
+        setIsImportingJSON(false);
+      };
+      reader.readAsText(file);
+    } catch (err) {
+      console.error('Import JSON error:', err);
+      alert('Gagal memproses file JSON cadangan.');
+      setIsImportingJSON(false);
+    }
+    e.target.value = '';
   };
 
   // Handle File Upload for CSV / Excel (.xlsx, .xls)
@@ -1395,49 +1788,67 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-blue-800/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <Database className="w-6 h-6 text-amber-400 shrink-0" />
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Kelola Database Master Data
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-blue-200 max-w-2xl">
-            Pusat pengelolaan data Siswa, Guru, Kelas, Jadwal Jam KBM, Guru Piket, serta fasilitas Impor CSV instan untuk database sekolah.
+      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-6 overflow-hidden max-w-full">
+        <div className="space-y-1.5 flex-1 min-w-0">
+          <span className="text-[11px] font-mono-num font-bold uppercase tracking-wider text-amber-400 truncate block">
+            {schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK'} • PANGKALAN DATA POKOK
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white truncate">
+            Kelola Database Master Data
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed max-w-2xl">
+            Pusat pengelolaan data Siswa, Guru, Rombel Kelas, Jadwal Jam Sesi KBM, Guru Piket, serta fasilitas Impor CSV & Sinkronisasi instan.
           </p>
         </div>
 
         {/* Sub Navigation */}
-        <div className="bg-white/10 backdrop-blur-md p-1.5 rounded-2xl border border-white/15 flex flex-wrap items-center gap-1 shrink-0">
+        <div className="bg-slate-800 p-1.5 rounded-xl border border-slate-700 flex flex-nowrap overflow-x-auto items-center gap-1.5 shrink-0 max-w-full xl:max-w-[60%] hide-scrollbar">
+          <button
+            onClick={() => setActiveSubTab('school_profile')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
+              activeSubTab === 'school_profile' ? 'bg-amber-400 text-slate-950 shadow-xs font-black' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Profil Sekolah</span>
+          </button>
           <button
             onClick={() => setActiveSubTab('students')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-              activeSubTab === 'students' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-white hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              activeSubTab === 'students' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             Siswa ({students.length})
           </button>
           <button
             onClick={() => setActiveSubTab('teachers')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-              activeSubTab === 'teachers' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-white hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              activeSubTab === 'teachers' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             Guru ({teachers.length})
           </button>
           <button
             onClick={() => setActiveSubTab('classes')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-              activeSubTab === 'classes' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-white hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              activeSubTab === 'classes' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             Kelas ({classes.length})
           </button>
           <button
+            onClick={() => setActiveSubTab('violation_rules')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+              activeSubTab === 'violation_rules' ? 'bg-rose-500 text-white font-black shadow-xs' : 'text-rose-300 hover:text-white hover:bg-slate-700/60'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Aturan Pelanggaran ({violationRules.length})</span>
+          </button>
+          <button
             onClick={() => setActiveSubTab('tahun_ajaran')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-              activeSubTab === 'tahun_ajaran' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-amber-200 hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+              activeSubTab === 'tahun_ajaran' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
@@ -1445,8 +1856,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
           </button>
           <button
             onClick={() => setActiveSubTab('schedule_kbm')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-              activeSubTab === 'schedule_kbm' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-amber-300 hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+              activeSubTab === 'schedule_kbm' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -1454,8 +1865,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
           </button>
           <button
             onClick={() => setActiveSubTab('piket_teachers')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-              activeSubTab === 'piket_teachers' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-blue-200 hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+              activeSubTab === 'piket_teachers' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -1463,8 +1874,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
           </button>
           <button
             onClick={() => setActiveSubTab('import')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-              activeSubTab === 'import' ? 'bg-emerald-400 text-slate-950 shadow-xs' : 'text-emerald-300 hover:bg-white/10'
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+              activeSubTab === 'import' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -1472,6 +1883,447 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* SUB-TAB 0: SCHOOL PROFILE SETTINGS */}
+      {activeSubTab === 'school_profile' && (
+        <div className="space-y-6">
+          {/* Notification Banners */}
+          {profileSaveSuccess && (
+            <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-2xl flex items-center gap-3 animate-in fade-in duration-200 shadow-xs">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <div>
+                <p className="font-extrabold text-xs text-emerald-950">Profil Sekolah Berhasil Disimpan & Tersinkron!</p>
+                <p className="text-[11px] text-emerald-800">
+                  Semua kop laporan PDF, lembar cetak surat izin KBM, berita acara pelanggaran, dan header dashboard otomatis terupdate ke data terbaru secara realtime.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {profileSaveError && (
+            <div className="p-4 bg-rose-50 border border-rose-300 text-rose-900 rounded-2xl flex items-center gap-3 animate-in fade-in duration-200 shadow-xs">
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+              <div>
+                <p className="font-extrabold text-xs text-rose-950">Gagal Menyimpan Profil Sekolah</p>
+                <p className="text-[11px] text-rose-800">{profileSaveError}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left: Settings Form */}
+            <div className="lg:col-span-7 space-y-6">
+              <form onSubmit={handleSaveSchoolProfile} className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-blue-950" />
+                      <span>Pengaturan Identitas & Profil Sekolah</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Data ini tersimpan di Cloud Firestore (singleton <code className="text-slate-700 bg-slate-100 px-1 py-0.5 rounded font-mono">app_config/school_profile</code>) dan menjadi satu-satunya sumber data untuk seluruh aplikasi.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetSchoolProfile}
+                    disabled={isSavingProfile}
+                    className="px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Kembalikan ke nilai default"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset Default</span>
+                  </button>
+                </div>
+
+                {/* Section 1: Identitas Pokok */}
+                <div className="space-y-3">
+                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-950" />
+                    <span>1. Identitas Pokok & Branding</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nama Resmi Sekolah <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={profileForm.schoolName}
+                        onChange={(e) => setProfileForm({ ...profileForm, schoolName: e.target.value })}
+                        placeholder="Contoh: SMK EKONOMIKA DEPOK"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        NPSN (Nomor Pokok Sekolah Nasional)
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.npsn || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, npsn: e.target.value })}
+                        placeholder="Contoh: 20229158"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Judul Sistem / Tagline
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.appTitle || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, appTitle: e.target.value })}
+                        placeholder="Contoh: Sistem Informasi Guru Piket & Presensi"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Logo Sekolah
+                      </label>
+                      <div className="flex items-center gap-4">
+                        {profileForm.logoUrl && (
+                          <div className="w-16 h-16 rounded-xl border border-slate-200 overflow-hidden flex items-center justify-center bg-white shrink-0">
+                            <img src={profileForm.logoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              const reader = new FileReader();
+                              reader.onload = (e) => {
+                                const result = e.target?.result as string;
+                                setProfileForm({ ...profileForm, logoUrl: result });
+                              };
+                              reader.readAsDataURL(file);
+                            }
+                          }}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                        />
+                        {profileForm.logoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setProfileForm({ ...profileForm, logoUrl: '' })}
+                            className="text-xs font-bold text-rose-600 hover:text-rose-700"
+                          >
+                            Hapus Logo
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-1">Logo akan ditampilkan di Navbar dan sebagai Kop Surat pada saat cetak laporan PDF.</p>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Moto / Semboyan Sekolah
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.motto || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, motto: e.target.value })}
+                        placeholder="Contoh: Disiplin • Gaul • Jujur • Bahagia • Punya Karya"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 2: Header Kop Surat Cetak */}
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-950" />
+                    <span>2. Format Kop Surat Cetak (Kop Laporan & Dokumen Resmi)</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Sub-Header Baris 1 (Yayasan / Pemerintah Provinsi)
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.letterheadSubHeader || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, letterheadSubHeader: e.target.value })}
+                        placeholder="Contoh: YAYASAN PENDIDIKAN EKONOMIKA"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Sub-Header Baris 2 (Dinas / Cabang Dinas)
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.branchOfficeName || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, branchOfficeName: e.target.value })}
+                        placeholder="Contoh: DINAS PENDIDIKAN PROVINSI JAWA BARAT"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 3: Alamat & Wilayah */}
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-950" />
+                    <span>3. Alamat & Wilayah Administrasi</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Alamat Lengkap Jalan
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.address || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                        placeholder="Contoh: Jl. Raya Sawangan No. 34, Pancoran Mas"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Kecamatan
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.district || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, district: e.target.value })}
+                        placeholder="Contoh: Pancoran Mas"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Kota / Kabupaten
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.city || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })}
+                        placeholder="Contoh: Kota Depok"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Provinsi
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.province || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, province: e.target.value })}
+                        placeholder="Contoh: Jawa Barat"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Kode Pos
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.postalCode || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, postalCode: e.target.value })}
+                        placeholder="Contoh: 16436"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 4: Kontak & Komunikasi */}
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-950" />
+                    <span>4. Kontak & Komunikasi Resmi</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Telepon / Fax
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.phone || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                        placeholder="Contoh: (021) 77201234"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Email Resmi
+                      </label>
+                      <input
+                        type="email"
+                        value={profileForm.email || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                        placeholder="Contoh: smkekonomika@gmail.com"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Website Resmi
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.website || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, website: e.target.value })}
+                        placeholder="Contoh: www.smkekonomika.sch.id"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 5: Pejabat & Penandatangan Resmi */}
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-950" />
+                    <span>5. Pejabat & Penandatangan Resmi Laporan</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nama Kepala Sekolah & Gelar
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.headmasterName || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, headmasterName: e.target.value })}
+                        placeholder="Contoh: Drs. H. Ahmad Fauzi, M.Pd"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        NIP / NUPTK Kepala Sekolah
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.headmasterNip || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, headmasterNip: e.target.value })}
+                        placeholder="Contoh: 19750510 200501 1 005 atau -"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Koordinator Guru Piket
+                      </label>
+                      <input
+                        type="text"
+                        value={profileForm.piketLeaderName || ''}
+                        onChange={(e) => setProfileForm({ ...profileForm, piketLeaderName: e.target.value })}
+                        placeholder="Contoh: Koordinator Guru Piket"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-1 focus:ring-blue-950 focus:border-blue-950 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Submit Action */}
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                  <button
+                    type="submit"
+                    disabled={isSavingProfile}
+                    className="px-6 py-2.5 bg-blue-950 hover:bg-blue-900 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-2 cursor-pointer transition-all"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{isSavingProfile ? 'Menyimpan ke Cloud Database...' : 'Simpan & Sinkronisasi Profil Sekolah'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Right: Real-time Live Interactive Preview */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Printer className="w-4 h-4 text-blue-950" />
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                      Pratinjau Langsung Kop Surat Resmi
+                    </h3>
+                  </div>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
+                    Live Preview
+                  </span>
+                </div>
+
+                {/* Rendered KopSurat Component */}
+                <div className="bg-slate-50/70 p-4 rounded-xl border border-slate-200 space-y-3">
+                  <KopSurat 
+                    schoolProfile={profileForm} 
+                    title="LAPORAN REKAPITULASI RESMI GURU PIKET"
+                  />
+
+                  {/* Signatures Preview */}
+                  <div className="grid grid-cols-2 gap-4 pt-4 text-center text-[10px] text-slate-700">
+                    <div className="space-y-8">
+                      <div>
+                        <div>Mengetahui,</div>
+                        <div className="font-bold">Kepala {profileForm.schoolName}</div>
+                      </div>
+                      <div>
+                        <div className="font-bold underline">{profileForm.headmasterName || '...........................................'}</div>
+                        <div className="text-slate-500">NIP. {profileForm.headmasterNip || '-'}</div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-8">
+                      <div>
+                        <div>{profileForm.city || 'Depok'}, {new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}</div>
+                        <div className="font-bold">{profileForm.piketLeaderName || 'Koordinator Guru Piket'}</div>
+                      </div>
+                      <div>
+                        <div className="font-bold underline">( Guru Piket Bertugas )</div>
+                        <div className="text-slate-500">{profileForm.schoolName}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Info Card */}
+                <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-1 text-xs text-blue-950">
+                  <div className="font-extrabold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-900" />
+                    <span>Sinkronisasi Otomatis Seluruh Sistem</span>
+                  </div>
+                  <p className="text-[11px] text-blue-900/80 leading-relaxed">
+                    Setelah Anda menekan tombol Simpan, seluruh laporan harian, mingguan, bulanan, pelanggaran siswa, slip izin KBM, dan navbar langsung menggunakan identitas sekolah ini tanpa reload aplikasi.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SUB-TAB 1: STUDENTS */}
       {activeSubTab === 'students' && (
@@ -1846,10 +2698,24 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">Master Data Guru</h2>
-              <p className="text-xs text-slate-500">Daftar seluruh tenaga pengajar dan mata pelajaran utama di SMK Ekonomika Depok.</p>
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <span>Master Data Guru & Kode Jadwal</span>
+                <span className="px-2 py-0.5 bg-purple-100 text-purple-900 text-[10px] font-extrabold rounded-md flex items-center gap-1">
+                  <Link2 className="w-3 h-3" /> Terintegrasi
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500">Daftar seluruh tenaga pengajar, kode guru, variasi mapel, dan warna jadwal yang terhubung langsung ke Jadwal KBM.</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={handleSyncAllTeachers}
+                disabled={isSyncingTeachers}
+                className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                title="Sinkronkan database Master Guru dengan Pemetaan Kode Jadwal & Guru Piket"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingTeachers ? 'animate-spin' : ''}`} />
+                <span>{isSyncingTeachers ? 'Menyinkronkan...' : 'Sinkronkan Database Guru'}</span>
+              </button>
               <button
                 onClick={handleExportTeachersExcel}
                 className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
@@ -1866,6 +2732,13 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             </div>
           </div>
 
+          {/* Sync Success Message */}
+          {syncTeacherSuccessMsg && (
+            <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl flex items-center gap-2 text-xs text-emerald-900 font-bold animate-fadeIn">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{syncTeacherSuccessMsg}</span>
+            </div>
+          )}
 
           {showTeacherForm && (
             <form onSubmit={handleAddTeacher} className="bg-purple-50 p-4 rounded-xl border border-purple-200 space-y-3 text-xs">
@@ -1874,10 +2747,10 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <label className="block font-bold text-slate-800 mb-1">Kode Guru</label>
                   <input
                     type="text"
-                    placeholder="e.g. 1 / T01"
+                    placeholder="e.g. 1 / 20 / T01"
                     value={newTeacherCode}
                     onChange={(e) => setNewTeacherCode(e.target.value)}
-                    className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs"
+                    className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold"
                   />
                 </div>
                 <div>
@@ -1903,19 +2776,43 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-2">
+
+              {/* Color Preset Choice */}
+              <div>
+                <label className="block font-bold text-slate-800 mb-1.5 flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-purple-900" /> Warna Kartu Jadwal
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id || preset.name}
+                      type="button"
+                      onClick={() => setNewTeacherColorPreset(preset.id || preset.name)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                        newTeacherColorPreset === (preset.id || preset.name) ? 'ring-2 ring-purple-900 ring-offset-1 scale-105 shadow-xs' : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: preset.bgColor, color: preset.textColor, borderColor: preset.textColor + '40' }}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: preset.textColor }}></span>
+                      <span>{preset.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1 border-t border-purple-200/60">
                 <button
                   type="button"
                   onClick={() => setShowTeacherForm(false)}
-                  className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg text-xs"
+                  className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg text-xs cursor-pointer"
                 >
                   Tutup Form
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-purple-900 text-white font-bold rounded-lg text-xs"
+                  className="px-4 py-1.5 bg-purple-900 hover:bg-purple-800 text-white font-bold rounded-lg text-xs cursor-pointer shadow-xs"
                 >
-                  Simpan Guru
+                  Simpan Guru & Selaraskan Jadwal
                 </button>
               </div>
             </form>
@@ -1928,7 +2825,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Cari berdasarkan Kode/NIP, Nama Guru, atau Mapel..."
+                placeholder="Cari berdasarkan Kode, Nama Guru, Mapel, atau Kode Variasi (misal: 20A)..."
                 value={teacherSearchTerm}
                 onChange={(e) => setTeacherSearchTerm(e.target.value)}
                 className="w-full pl-9 pr-8 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-900 focus:outline-hidden"
@@ -1953,7 +2850,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   className="bg-transparent text-purple-900 font-bold text-xs focus:outline-hidden cursor-pointer"
                 >
                   <option value="name">Nama Guru</option>
-                  <option value="code">Kode Guru / NIP</option>
+                  <option value="code">Kode Guru</option>
                   <option value="subject">Mata Pelajaran</option>
                 </select>
               </div>
@@ -1962,7 +2859,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTeacherSortOrder(teacherSortOrder === 'asc' ? 'desc' : 'asc')}
-                className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg font-bold text-slate-700 flex items-center gap-1.5 transition-all shadow-2xs"
+                className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg font-bold text-slate-700 flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
                 title={teacherSortOrder === 'asc' ? 'Urutan Naik (Ascending)' : 'Urutan Turun (Descending)'}
               >
                 {teacherSortOrder === 'asc' ? (
@@ -2054,7 +2951,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                     title="Klik untuk mengurutkan berdasarkan Nama Guru"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span>Nama Guru</span>
+                      <span>Nama Guru & Gelar</span>
                       {teacherSortField === 'name' ? (
                         teacherSortOrder === 'asc' ? (
                           <ArrowUp className="w-3.5 h-3.5 text-purple-900" />
@@ -2072,7 +2969,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                     title="Klik untuk mengurutkan berdasarkan Mata Pelajaran"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span>Mata Pelajaran</span>
+                      <span>Mata Pelajaran Utama</span>
                       {teacherSortField === 'subject' ? (
                         teacherSortOrder === 'asc' ? (
                           <ArrowUp className="w-3.5 h-3.5 text-purple-900" />
@@ -2084,19 +2981,32 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       )}
                     </div>
                   </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    <span>Kode & Variasi Mapel</span>
+                  </th>
                   <th className="px-4 py-3 text-right whitespace-nowrap">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                 {filteredAndSortedTeachers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500 text-xs font-semibold">
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500 text-xs font-semibold">
                       Tidak ada data guru yang sesuai dengan pencarian.
                     </td>
                   </tr>
                 ) : (
                   paginatedTeachers.map((t) => {
                     const isSelected = selectedTeacherIds.includes(t.id);
+                    const num = parseInt(t.code, 10);
+                    const mapping = teacherMappings.find((m) => m.teacherNumber === num);
+                    const presetName = t.colorPreset || mapping?.colorPreset;
+                    const preset = COLOR_PRESETS.find((p) => p.name === presetName);
+                    const bgColor = t.bgColor || mapping?.bgColor || preset?.bgColor || '#f1f5f9';
+                    const textColor = t.textColor || mapping?.textColor || preset?.textColor || '#1e293b';
+                    const allSubjects = (t.subjects && t.subjects.length > 0)
+                      ? t.subjects
+                      : (mapping?.subjects && mapping.subjects.length > 0 ? mapping.subjects : []);
+
                     return (
                       <tr 
                         key={t.id} 
@@ -2110,21 +3020,46 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                             className="w-4 h-4 rounded border-slate-300 text-purple-900 focus:ring-purple-900 cursor-pointer accent-purple-900"
                           />
                         </td>
-                        <td className="px-4 py-3 font-bold text-slate-500">{t.code}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span 
+                            className="inline-flex items-center justify-center font-mono font-extrabold px-2.5 py-1 rounded-lg text-xs shadow-2xs border"
+                            style={{ backgroundColor: bgColor, color: textColor, borderColor: textColor + '30' }}
+                          >
+                            {t.code}
+                          </span>
+                        </td>
                         <td className="px-4 py-3 font-bold text-slate-900">{t.name}</td>
                         <td className="px-4 py-3 text-slate-700">{t.subject}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1 max-w-xs">
+                            {allSubjects.length > 0 ? (
+                              allSubjects.map((sub, sIdx) => (
+                                <span 
+                                  key={sIdx}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md text-[11px] text-slate-700"
+                                  title={`${sub.fullCode}: ${sub.subjectName}`}
+                                >
+                                  <strong className="font-mono text-purple-900">{sub.fullCode}:</strong>
+                                  <span className="truncate max-w-[120px]">{sub.subjectName}</span>
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">Kode standar ({t.code})</span>
+                            )}
+                          </div>
+                        </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-1">
                             <button
                               onClick={() => openEditTeacher(t)}
-                              className="p-1 text-slate-400 hover:text-purple-700"
-                              title="Edit Data Guru"
+                              className="p-1.5 text-slate-400 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-colors cursor-pointer"
+                              title="Edit Data Guru & Kode Jadwal"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => handleDeleteSingleTeacher(t)}
-                              className="p-1 text-slate-400 hover:text-rose-600"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                               title="Hapus Guru"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -2360,6 +3295,380 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
       )}
 
+      {/* SUB-TAB: ATURAN PELANGGARAN & POIN SISWA */}
+      {activeSubTab === 'violation_rules' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-5 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+                <h2 className="text-base font-extrabold text-slate-900">Database Master Jenis Pelanggaran & Bobot Poin</h2>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Atur daftar pasal tata tertib, jenis pelanggaran, sanksi/pembinaan standar, serta bobot poin otomatis yang tersinkronisasi di formulir piket.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetRules}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Reset daftar aturan ke template standar SMK Ekonomika"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reset Standar SMK</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRuleForm(!showRuleForm)}
+                className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Aturan Baru</span>
+              </button>
+            </div>
+          </div>
+
+          {ruleSuccessMsg && (
+            <div className="p-3.5 bg-emerald-50 text-emerald-950 border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-2 animate-fadeIn">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{ruleSuccessMsg}</span>
+            </div>
+          )}
+
+          {/* Form Tambah Aturan Baru */}
+          {showRuleForm && (
+            <form onSubmit={handleAddRule} className="bg-rose-50/60 p-5 rounded-2xl border border-rose-200 space-y-3 text-xs animate-fadeIn">
+              <div className="font-extrabold text-slate-900 text-xs flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-rose-600" />
+                <span>Formulir Tambah Jenis Pelanggaran & Poin Baru</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Kode Aturan (mis. KED-07)</label>
+                  <input
+                    type="text"
+                    placeholder="KED-07"
+                    value={newRuleCode}
+                    onChange={(e) => setNewRuleCode(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold uppercase"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-800 mb-1">Nama / Jenis Pelanggaran</label>
+                  <input
+                    type="text"
+                    placeholder="mis. Makan/Minum saat KBM berlangsung tanpa izin"
+                    value={newRuleName}
+                    onChange={(e) => setNewRuleName(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Kategori</label>
+                  <select
+                    value={newRuleCategory}
+                    onChange={(e) => setNewRuleCategory(e.target.value as any)}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
+                  >
+                    <option value="Kedisiplinan">Kedisiplinan</option>
+                    <option value="Kerapihan">Kerapihan</option>
+                    <option value="Etika & Perilaku">Etika & Perilaku</option>
+                    <option value="Pelanggaran Berat">Pelanggaran Berat</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Bobot Poin Pelanggaran</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={newRulePoints}
+                    onChange={(e) => setNewRulePoints(parseInt(e.target.value, 10) || 5)}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-black text-rose-600"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-800 mb-1">Sanksi / Pembinaan Standar Otomatis</label>
+                  <input
+                    type="text"
+                    placeholder="mis. Teguran lisan & pencatatan di buku piket"
+                    value={newRuleDefaultSanction}
+                    onChange={(e) => setNewRuleDefaultSanction(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 mb-1">Keterangan / Detail Pasal Tata Tertib (Opsional)</label>
+                <input
+                  type="text"
+                  placeholder="Penjelasan tambahan terkait ketentuan tata tertib..."
+                  value={newRuleDescription}
+                  onChange={(e) => setNewRuleDescription(e.target.value)}
+                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-rose-200/60">
+                <button
+                  type="button"
+                  onClick={() => setShowRuleForm(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl text-xs shadow-md cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Simpan Aturan ke Database</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Filter and Search Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="relative sm:col-span-2">
+              <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Cari kode aturan, nama pelanggaran, atau sanksi..."
+                value={ruleSearchTerm}
+                onChange={(e) => setRuleSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:bg-white transition-colors"
+              />
+            </div>
+            <div>
+              <select
+                value={ruleCategoryFilter}
+                onChange={(e) => setRuleCategoryFilter(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white"
+              >
+                <option value="">-- Semua Kategori Pelanggaran --</option>
+                <option value="Kedisiplinan">Kedisiplinan</option>
+                <option value="Kerapihan">Kerapihan</option>
+                <option value="Etika & Perilaku">Etika & Perilaku</option>
+                <option value="Pelanggaran Berat">Pelanggaran Berat</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Rules Table */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-900 text-white">
+                <tr>
+                  <th className="p-3 font-bold w-24">Kode</th>
+                  <th className="p-3 font-bold">Jenis Pelanggaran</th>
+                  <th className="p-3 font-bold">Kategori</th>
+                  <th className="p-3 font-bold text-center">Poin</th>
+                  <th className="p-3 font-bold">Sanksi / Pembinaan Standar</th>
+                  <th className="p-3 font-bold text-center w-24">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 font-medium">
+                {filteredViolationRules.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-slate-400">
+                      Tidak ada aturan pelanggaran yang cocok dengan kriteria pencarian.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredViolationRules.map((rule) => {
+                    const isHeavy = rule.category === 'Pelanggaran Berat' || rule.points >= 25;
+                    const isDiscipline = rule.category === 'Kedisiplinan';
+                    const isNeatness = rule.category === 'Kerapihan';
+                    
+                    return (
+                      <tr key={rule.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="p-3 font-mono font-bold text-slate-900">
+                          <span className="px-2 py-0.5 bg-slate-100 rounded text-[11px] border border-slate-200">
+                            {rule.code}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <div className="font-bold text-slate-900">{rule.name}</div>
+                          {rule.description && (
+                            <div className="text-[11px] text-slate-500 mt-0.5">{rule.description}</div>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black ${
+                            isHeavy ? 'bg-rose-100 text-rose-800' :
+                            isDiscipline ? 'bg-amber-100 text-amber-800' :
+                            isNeatness ? 'bg-blue-100 text-blue-800' :
+                            'bg-purple-100 text-purple-800'
+                          }`}>
+                            {rule.category}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center">
+                          <span className={`inline-flex items-center justify-center font-black px-2 py-0.5 rounded text-xs ${
+                            rule.points >= 25 ? 'bg-rose-600 text-white shadow-2xs' :
+                            rule.points >= 15 ? 'bg-amber-500 text-slate-950 font-bold' :
+                            'bg-slate-100 text-slate-800 border border-slate-200'
+                          }`}>
+                            +{rule.points}
+                          </span>
+                        </td>
+                        <td className="p-3 text-slate-700 font-normal">
+                          {rule.defaultSanction || '-'}
+                        </td>
+                        <td className="p-3 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditingRule(rule)}
+                              className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                              title="Edit Aturan"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRule(rule.id, rule.name)}
+                              className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                              title="Hapus Aturan"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT ATURAN PELANGGARAN */}
+      {editingRule && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 bg-rose-100 text-rose-700 rounded-xl flex items-center justify-center font-black">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Edit Aturan Pelanggaran</h3>
+                  <p className="text-[11px] text-slate-500 font-medium">Ubah kode, nama, kategori, bobot poin, dan sanksi</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setEditingRule(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditRule} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Kode Aturan</label>
+                  <input
+                    type="text"
+                    value={editingRule.code}
+                    onChange={(e) => setEditingRule({ ...editingRule, code: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold uppercase"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-800 mb-1">Kategori</label>
+                  <select
+                    value={editingRule.category}
+                    onChange={(e) => setEditingRule({ ...editingRule, category: e.target.value as any })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"
+                  >
+                    <option value="Kedisiplinan">Kedisiplinan</option>
+                    <option value="Kerapihan">Kerapihan</option>
+                    <option value="Etika & Perilaku">Etika & Perilaku</option>
+                    <option value="Pelanggaran Berat">Pelanggaran Berat</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 mb-1">Nama / Jenis Pelanggaran</label>
+                <input
+                  type="text"
+                  value={editingRule.name}
+                  onChange={(e) => setEditingRule({ ...editingRule, name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Poin Pelanggaran</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={editingRule.points}
+                    onChange={(e) => setEditingRule({ ...editingRule, points: parseInt(e.target.value, 10) || 1 })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-rose-600"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-800 mb-1">Sanksi / Pembinaan Standar</label>
+                  <input
+                    type="text"
+                    value={editingRule.defaultSanction || ''}
+                    onChange={(e) => setEditingRule({ ...editingRule, defaultSanction: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 mb-1">Keterangan / Detail Tata Tertib</label>
+                <input
+                  type="text"
+                  value={editingRule.description || ''}
+                  onChange={(e) => setEditingRule({ ...editingRule, description: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingRule(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-900 hover:bg-blue-800 text-white font-extrabold rounded-xl text-xs shadow-md cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Simpan Perubahan</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* SUB-TAB: TAHUN AJARAN & SEMESTER */}
       {activeSubTab === 'tahun_ajaran' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6 animate-fadeIn">
@@ -2386,7 +3695,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSaveAcademicConfig} className="bg-gradient-to-br from-slate-50 to-amber-50/40 p-5 rounded-2xl border border-amber-200/80 space-y-4 max-w-2xl">
+          <form onSubmit={handleSaveAcademicConfig} className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4 max-w-2xl">
             <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Form Perubahan Periode Akademik</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
@@ -2488,11 +3797,68 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-6">
           <div>
             <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> System Input Impor Massal (Excel & CSV)
+              <FileSpreadsheet className="w-5 h-5 text-emerald-600" /> Pusat Backup, Diagnostik & Impor Database Cloud
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Fasilitas impor massal data <strong>Siswa</strong>, <strong>Guru</strong>, dan <strong>Kelas</strong> dari file Excel (.xlsx / .xls) atau CSV langsung ke Cloud Firestore Database.
+              Kelola cadangan menyeluruh, jalankan perbaikan & sinkronisasi otomatis, serta impor data massal <strong>Siswa</strong>, <strong>Guru</strong>, dan <strong>Kelas</strong> ke Cloud Firestore.
             </p>
+          </div>
+
+          {/* Cloud Database Diagnostic & Repair Hub Banner */}
+          <div className="p-4.5 bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-md space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></div>
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-400">
+                    Pusat Perbaikan & Diagnostik Cloud Firestore
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">
+                  Perbaiki inkonsistensi, bersihkan data duplikat guru/siswa, sinkronkan kode guru 1-36, dan pulihkan koleksi yang hilang secara otomatis.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={handleRunDatabaseDiagnosis}
+                  disabled={isDiagnosing}
+                  className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 active:scale-95"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isDiagnosing ? 'animate-spin' : ''}`} />
+                  <span>{isDiagnosing ? 'Mendiagnosis...' : 'Jalankan Diagnostik & Perbaiki Database'}</span>
+                </button>
+
+                <button
+                  onClick={handleExportDatabaseJSON}
+                  disabled={isExportingJSON}
+                  className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs rounded-xl border border-slate-700 shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                  title="Unduh seluruh database (11 koleksi) ke format file JSON"
+                >
+                  <Download className="w-4 h-4 text-amber-400" />
+                  <span>Export JSON</span>
+                </button>
+
+                <label className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs rounded-xl border border-slate-700 shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                  <Upload className="w-4 h-4 text-emerald-400" />
+                  <span>{isImportingJSON ? 'Memulihkan...' : 'Restore JSON'}</span>
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={handleImportDatabaseJSONFile}
+                    disabled={isImportingJSON}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {dbStatusMsg && (
+              <div className="p-3 bg-slate-800/90 border border-slate-700 text-amber-300 rounded-xl text-xs font-bold flex items-center gap-2 animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{dbStatusMsg}</span>
+              </div>
+            )}
           </div>
 
           {/* Section 1: Template Downloads & Backup */}
@@ -2510,9 +3876,9 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               <button
                 onClick={handleExportCompleteBackup}
                 className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
-                title="Unduh seluruh database (Siswa, Guru, Kelas) ke dalam 1 file Excel"
+                title="Unduh seluruh master data (Siswa, Guru, Kelas) ke dalam 1 file Excel"
               >
-                <Download className="w-4 h-4" /> Backup Database (.xlsx)
+                <Download className="w-4 h-4" /> Backup Master Excel (.xlsx)
               </button>
             </div>
 
@@ -2884,27 +4250,29 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveEditTeacher} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-800 mb-1">Kode Guru</label>
-                <input
-                  type="text"
-                  value={editTeacherCode}
-                  onChange={(e) => setEditTeacherCode(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold"
-                  required
-                />
-              </div>
+            <form onSubmit={handleSaveEditTeacher} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Kode Guru</label>
+                  <input
+                    type="text"
+                    value={editTeacherCode}
+                    onChange={(e) => setEditTeacherCode(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block font-bold text-slate-800 mb-1">Nama Lengkap & Gelar</label>
-                <input
-                  type="text"
-                  value={editTeacherName}
-                  onChange={(e) => setEditTeacherName(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold"
-                  required
-                />
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">Nama Lengkap & Gelar</label>
+                  <input
+                    type="text"
+                    value={editTeacherName}
+                    onChange={(e) => setEditTeacherName(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold"
+                    required
+                  />
+                </div>
               </div>
 
               <div>
@@ -2912,25 +4280,168 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                 <input
                   type="text"
                   value={editTeacherSubject}
-                  onChange={(e) => setEditTeacherSubject(e.target.value)}
+                  onChange={(e) => {
+                    const newSub = e.target.value;
+                    setEditTeacherSubject(newSub);
+                    // If only 1 subject variant with no suffix, keep it in sync
+                    if (editTeacherSubjects.length === 1 && !editTeacherSubjects[0].codeLetter) {
+                      setEditTeacherSubjects([{
+                        ...editTeacherSubjects[0],
+                        subjectName: newSub
+                      }]);
+                    }
+                  }}
                   className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold"
                   required
                 />
+              </div>
+
+              {/* Color Preset Palette */}
+              <div>
+                <label className="block font-bold text-slate-800 mb-1.5 flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-purple-900" /> Warna Kartu Guru di Jadwal KBM
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id || preset.name}
+                      type="button"
+                      onClick={() => setEditTeacherColorPreset(preset.id || preset.name)}
+                      className={`p-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 cursor-pointer ${
+                        editTeacherColorPreset === (preset.id || preset.name) ? 'ring-2 ring-purple-900 ring-offset-1 scale-[1.02] shadow-xs' : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: preset.bgColor, color: preset.textColor, borderColor: preset.textColor + '40' }}
+                    >
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: preset.textColor }}></span>
+                      <span className="truncate">{preset.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Subject Variants & Sub-Codes */}
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <label className="block font-bold text-slate-800 flex items-center gap-1.5">
+                      <Tag className="w-3.5 h-3.5 text-purple-900" /> Variasi Kode Mapel
+                    </label>
+                    <p className="text-[11px] text-slate-500">Gunakan kode standar (misal: <strong>{editTeacherCode || '2'}</strong>) jika hanya mengajar 1 mapel, atau tambahkan suffix (2A, 2B) jika mengajar beberapa mapel.</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {editTeacherSubjects.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditTeacherSubjects([]);
+                        }}
+                        className="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-[11px] cursor-pointer"
+                        title="Hapus semua sub-kode dan gunakan 1 mapel standar saja"
+                      >
+                        1 Mapel Standar Saja
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextLetter = String.fromCharCode(65 + editTeacherSubjects.length);
+                        setEditTeacherSubjects([
+                          ...editTeacherSubjects,
+                          {
+                            codeLetter: nextLetter,
+                            fullCode: `${editTeacherCode}${nextLetter}`,
+                            subjectName: editTeacherSubject || 'Mapel Tambahan',
+                            category: 'Kejuruan'
+                          }
+                        ]);
+                      }}
+                      className="px-2.5 py-1 bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold rounded-lg text-[11px] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah Sub-Kode
+                    </button>
+                  </div>
+                </div>
+
+                {editTeacherSubjects.length === 0 || (editTeacherSubjects.length === 1 && !editTeacherSubjects[0].codeLetter) ? (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span>Guru ini menggunakan <strong>Kode Standar ({editTeacherCode || '2'})</strong> tanpa suffix untuk mapel <em>{editTeacherSubject || 'Utama'}</em>.</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {editTeacherSubjects.map((sub, idx) => (
+                      <div key={idx} className="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200">
+                        <div className="w-20">
+                          <label className="text-[10px] text-slate-400 font-bold block">Suffix (A/B)</label>
+                          <input
+                            type="text"
+                            placeholder="Tanpa"
+                            value={sub.codeLetter}
+                            onChange={(e) => {
+                              const val = e.target.value.toUpperCase().trim();
+                              const updated = [...editTeacherSubjects];
+                              updated[idx] = {
+                                ...updated[idx],
+                                codeLetter: val,
+                                fullCode: val ? `${editTeacherCode}${val}` : `${editTeacherCode}`
+                              };
+                              setEditTeacherSubjects(updated);
+                            }}
+                            className="w-full p-1.5 bg-slate-50 border border-slate-200 rounded text-xs font-mono font-bold uppercase text-center"
+                          />
+                        </div>
+
+                        <div className="w-20">
+                          <label className="text-[10px] text-slate-400 font-bold block">Kode Jadwal</label>
+                          <span className="block p-1.5 bg-purple-50 border border-purple-200 rounded text-xs font-mono font-extrabold text-purple-900 text-center truncate">
+                            {sub.codeLetter ? `${editTeacherCode}${sub.codeLetter}` : `${editTeacherCode}`}
+                          </span>
+                        </div>
+
+                        <div className="flex-1">
+                          <label className="text-[10px] text-slate-400 font-bold block">Nama Mapel</label>
+                          <input
+                            type="text"
+                            value={sub.subjectName}
+                            onChange={(e) => {
+                              const updated = [...editTeacherSubjects];
+                              updated[idx] = { ...updated[idx], subjectName: e.target.value };
+                              setEditTeacherSubjects(updated);
+                            }}
+                            className="w-full p-1.5 bg-slate-50 border border-slate-200 rounded text-xs font-bold"
+                            placeholder="Nama Mata Pelajaran"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditTeacherSubjects(editTeacherSubjects.filter((_, i) => i !== idx));
+                          }}
+                          className="mt-3 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          title="Hapus Baris Sub-Kode"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setEditingTeacher(null)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-purple-900 hover:bg-purple-800 text-white font-extrabold rounded-xl text-xs shadow-md"
+                  className="px-5 py-2 bg-purple-900 hover:bg-purple-800 text-white font-extrabold rounded-xl text-xs shadow-md cursor-pointer"
                 >
-                  Simpan Perubahan
+                  Simpan & Selaraskan Database
                 </button>
               </div>
             </form>
@@ -3014,7 +4525,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       {activeSubTab === 'schedule_kbm' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-5">
           {/* Header Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-blue-900 to-indigo-900 text-white p-4 sm:p-5 rounded-2xl shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-xs">
             <div>
               <div className="flex items-center gap-2">
                 <Clock className="w-5 h-5 text-amber-400" />
@@ -3341,7 +4852,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       {activeSubTab === 'piket_teachers' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-5">
           {/* Header Banner */}
-          <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-950 text-white p-4 sm:p-5 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <UserCheck className="w-5 h-5 text-amber-400" />
@@ -3701,6 +5212,116 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               >
                 <Trash2 className="w-4 h-4" />
                 <span>{isProcessingHapusLulus ? 'Menghapus...' : 'Ya, Hapus Permanen Siswa Kelas XII'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: LAPORAN DIAGNOSTIK & PERBAIKAN DATABASE */}
+      {showDiagnosticModal && diagnosticResult && (
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black ${
+                  diagnosticResult.status === 'healthy' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                }`}>
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Laporan Diagnostik & Perbaikan Database</h3>
+                  <p className="text-xs text-slate-500 font-medium">Cloud Firestore: ai-studio-a2f371c4-e323-4bbb-89c4-bae1e8d05f35</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDiagnosticModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Status overview badges */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200">
+                <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Koneksi</div>
+                <div className="text-sm font-black text-emerald-600 flex items-center gap-1 mt-0.5">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                  <span>{diagnosticResult.connected ? 'Online' : 'Offline'}</span>
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200">
+                <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Status</div>
+                <div className="text-sm font-black text-slate-900 mt-0.5">
+                  {diagnosticResult.status === 'healthy' ? 'Optimal' : 'Diperbaiki'}
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200">
+                <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Total Siswa</div>
+                <div className="text-sm font-black text-blue-600 mt-0.5">{diagnosticResult.studentsCount}</div>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200">
+                <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Total Guru</div>
+                <div className="text-sm font-black text-amber-600 mt-0.5">{diagnosticResult.teachersCount}</div>
+              </div>
+            </div>
+
+            {/* Collection metrics table */}
+            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+              <div className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                Ringkasan Koleksi Cloud Database
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <div className="p-2 bg-white rounded-xl border border-slate-200 flex justify-between">
+                  <span className="text-slate-600 font-medium">Rombel Kelas:</span>
+                  <span className="font-black text-slate-900">{diagnosticResult.classesCount}</span>
+                </div>
+                <div className="p-2 bg-white rounded-xl border border-slate-200 flex justify-between">
+                  <span className="text-slate-600 font-medium">Kode Guru Mapel:</span>
+                  <span className="font-black text-slate-900">{diagnosticResult.mappingsCount}</span>
+                </div>
+                <div className="p-2 bg-white rounded-xl border border-slate-200 flex justify-between">
+                  <span className="text-slate-600 font-medium">Akun User:</span>
+                  <span className="font-black text-slate-900">{diagnosticResult.usersCount}</span>
+                </div>
+                <div className="p-2 bg-white rounded-xl border border-slate-200 flex justify-between">
+                  <span className="text-slate-600 font-medium">Catatan Presensi:</span>
+                  <span className="font-black text-slate-900">{diagnosticResult.attendanceCount}</span>
+                </div>
+                <div className="p-2 bg-white rounded-xl border border-slate-200 flex justify-between">
+                  <span className="text-slate-600 font-medium">Surat Izin KBM:</span>
+                  <span className="font-black text-slate-900">{diagnosticResult.permitsCount}</span>
+                </div>
+                <div className="p-2 bg-white rounded-xl border border-slate-200 flex justify-between">
+                  <span className="text-slate-600 font-medium">Guru Absen:</span>
+                  <span className="font-black text-slate-900">{diagnosticResult.absentTeachersCount}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Actions Taken Log */}
+            <div className="space-y-2">
+              <div className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                Aksi & Verifikasi yang Dijalankan:
+              </div>
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                {diagnosticResult.actionsTaken.map((act, idx) => (
+                  <div key={idx} className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-xl text-xs flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="font-medium">{act}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowDiagnosticModal(false)}
+                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold rounded-xl text-xs cursor-pointer shadow-md"
+              >
+                Tutup Laporan
               </button>
             </div>
           </div>

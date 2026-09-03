@@ -25,7 +25,7 @@ import {
   Lock,
   ShieldAlert
 } from 'lucide-react';
-import { Student, ClassModel, Teacher, ClassAttendanceDoc, StudentAbsenceRecord, AbsentTeacher, UserAccount, PiketScheduleDay } from '../types';
+import { Student, ClassModel, Teacher, ClassAttendanceDoc, StudentAbsenceRecord, AbsentTeacher, UserAccount, PiketScheduleDay, SchoolProfile } from '../types';
 import { saveClassAttendance, addAbsentTeacher, deleteAbsentTeacher } from '../lib/firebase';
 import { PIKET_SCHEDULE } from '../data/initialData';
 import { 
@@ -47,6 +47,7 @@ interface AbsensiViewProps {
   initialSelectedDate?: string;
   currentUser?: UserAccount | null;
   piketSchedule?: Record<string, PiketScheduleDay>;
+  schoolProfile?: SchoolProfile;
 }
 
 export const AbsensiView: React.FC<AbsensiViewProps> = ({
@@ -58,7 +59,8 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   initialSelectedClassId,
   initialSelectedDate,
   currentUser,
-  piketSchedule
+  piketSchedule,
+  schoolProfile
 }) => {
   const [activeTab, setActiveTab] = useState<'siswa' | 'guru'>('siswa');
 
@@ -89,13 +91,14 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   }, [initialSelectedClassId]);
 
   const scheduleData = piketSchedule || PIKET_SCHEDULE;
+  const schoolName = schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK';
 
   // Determine piket teachers for the chosen date based on day-of-week
   const currentDayKey = getDayKeyFromDateString(selectedDate);
   const scheduleOnDate = scheduleData[currentDayKey];
   const defaultPiketTeachersForDate = scheduleOnDate && scheduleOnDate.teachers.length > 0 
     ? scheduleOnDate.teachers.join(', ') 
-    : (currentUser ? currentUser.name : 'Guru Piket SMK EKONOMIKA');
+    : (currentUser ? currentUser.name : `Guru Piket ${schoolName}`);
 
   const [piketTeacherName, setPiketTeacherName] = useState(defaultPiketTeachersForDate);
   const [searchTerm, setSearchTerm] = useState('');
@@ -317,38 +320,38 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Tab Navigation Header */}
-      <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-blue-800/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <ClipboardCheck className="w-6 h-6 text-amber-400 shrink-0" />
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Absensi Siswa & Guru Piket
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-blue-200 max-w-2xl">
-            Pencatatan absensi harian siswa per kelas dan pendataan guru yang berhalangan hadir. Mendukung input langsung hari ini maupun input susulan untuk tanggal sebelumnya.
+      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
+        <div className="space-y-1.5 max-w-2xl">
+          <span className="text-[11px] font-mono-num font-bold uppercase tracking-wider text-amber-400">
+            SMK EKONOMIKA DEPOK • PRESENSI & JURNAL KBM
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Absensi Siswa & Guru Piket
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed">
+            Pencatatan presensi harian siswa per rombel dan pendataan guru yang berhalangan hadir beserta instruksi tugas pengganti.
           </p>
         </div>
 
         {/* Mode Switcher Tabs */}
-        <div className="bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/15 flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="bg-slate-800 p-1.5 rounded-xl border border-slate-700 flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             onClick={() => setActiveTab('siswa')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
               activeTab === 'siswa'
-                ? 'bg-amber-400 text-slate-950 shadow-md'
-                : 'text-white hover:bg-white/10'
+                ? 'bg-amber-400 text-slate-950 shadow-xs'
+                : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
-            Absensi Siswa Kelas
+            Presensi Siswa Kelas
           </button>
 
           <button
             onClick={() => setActiveTab('guru')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
               activeTab === 'guru'
-                ? 'bg-amber-400 text-slate-950 shadow-md'
-                : 'text-white hover:bg-white/10'
+                ? 'bg-amber-400 text-slate-950 shadow-xs'
+                : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
             }`}
           >
             Guru Tidak Hadir ({selectedDateAbsentTeachersList.length})
@@ -501,18 +504,44 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
         <>
           {/* SECTION: Status Absensi Per Kelas pada Tanggal Terpilih */}
           <div className="bg-white rounded-2xl border border-blue-100 p-4 sm:p-5 shadow-xs space-y-3 max-w-full overflow-hidden">
-            <div className="flex items-center justify-between border-b border-blue-100 pb-2.5">
+            
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-blue-100 pb-3 gap-3">
               <div>
-                <h2 className="text-sm sm:text-base font-black text-blue-950">
-                  Status Absensi Kelas ({formatIndonesianDate(selectedDate)})
-                </h2>
-                <p className="text-[11px] text-slate-500 font-medium">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-black text-blue-950">
+                    Status Absensi Kelas ({formatIndonesianDate(selectedDate)})
+                  </h2>
+                  <span className="text-[10px] font-bold flex items-center text-blue-800 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                    {classes.filter((c) => attendance.some((a) => a.date === selectedDate && a.classId === c.id)).length} / {classes.length} Terisi
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
                   Klik kartu kelas di bawah untuk membuka daftar siswa dan melakukan absensi.
                 </p>
               </div>
-              <span className="text-[11px] font-bold flex items-center text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                {classes.filter((c) => attendance.some((a) => a.date === selectedDate && a.classId === c.id)).length} / {classes.length} Terisi
-              </span>
+              
+              {/* Petugas Piket Input */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 bg-blue-50/60 p-2 rounded-xl border border-blue-100 mt-3 sm:mt-0 max-w-full overflow-hidden shrink-0">
+                <div className="text-xs font-bold text-blue-900 shrink-0">
+                  <span>Petugas Piket ({currentDayKey}):</span>
+                </div>
+                <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+                  <input
+                    type="text"
+                    value={piketTeacherName}
+                    onChange={(e) => setPiketTeacherName(e.target.value)}
+                    className="w-full sm:w-56 px-2.5 py-1 bg-white border border-blue-300 rounded-lg text-xs font-extrabold text-blue-950 focus:outline-hidden focus:ring-2 focus:ring-blue-500/30 truncate"
+                    placeholder="Nama Guru Piket"
+                  />
+                  <button
+                    onClick={handleResetPiketTeacherName}
+                    title="Reset ke Jadwal Piket Hari Tersebut"
+                    className="p-1.5 bg-blue-200 hover:bg-blue-300 text-blue-900 rounded-lg text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
@@ -553,93 +582,6 @@ export const AbsensiView: React.FC<AbsensiViewProps> = ({
                   </button>
                 );
               })}
-            </div>
-          </div>
-
-          {/* Header & Minimalist Class Selector */}
-          <div className="bg-white rounded-2xl border border-blue-100 p-4 sm:p-5 shadow-xs space-y-3 max-w-full overflow-hidden">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-black text-blue-950 truncate">
-                    Absensi Kelas: {currentClass?.name}
-                  </h2>
-                  {isPastDate && (
-                    <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[10px] font-black uppercase">
-                      Susulan
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Tanggal: <strong className="text-slate-800">{formatIndonesianDate(selectedDate)}</strong> • Siswa berstatus Auto-Hadir. Tandai siswa Sakit, Izin, atau Alfa.
-                </p>
-              </div>
-
-              {/* Teacher Name Input with Auto Scheduled Piket Teachers */}
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 bg-blue-50/60 p-2 rounded-xl border border-blue-100 max-w-full overflow-hidden shrink-0">
-                <div className="text-xs font-bold text-blue-900 shrink-0">
-                  <span>Petugas Piket ({currentDayKey}):</span>
-                </div>
-                <div className="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
-                  <input
-                    type="text"
-                    value={piketTeacherName}
-                    onChange={(e) => setPiketTeacherName(e.target.value)}
-                    className="w-full sm:w-64 px-2.5 py-1 bg-white border border-blue-300 rounded-lg text-xs font-extrabold text-blue-950 focus:outline-hidden focus:ring-2 focus:ring-blue-500/30 truncate"
-                    placeholder="Nama Guru Piket"
-                  />
-                  <button
-                    onClick={handleResetPiketTeacherName}
-                    title="Reset ke Jadwal Piket Hari Tersebut"
-                    className="p-1.5 bg-blue-200 hover:bg-blue-300 text-blue-900 rounded-lg text-xs font-bold shrink-0 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Dropdown Class Bar */}
-            <div className="border-t border-slate-100 pt-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50/80 p-2.5 rounded-xl border border-slate-200 min-w-0">
-                <div className="text-xs font-bold text-slate-700 shrink-0">
-                  <span>Pilih Kelas:</span>
-                </div>
-
-                <div className="relative flex-1 max-w-md min-w-0">
-                  <select
-                    value={selectedClassId}
-                    onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="w-full appearance-none pl-3 pr-8 py-2 bg-white border border-blue-300 hover:border-blue-500 rounded-lg text-xs font-bold text-blue-950 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs transition-all cursor-pointer truncate"
-                  >
-                    {classes.map((c) => {
-                      const classStudentCount = students.filter((s) => s.classId === c.id).length;
-                      const hasDoc = attendance.some((a) => a.date === selectedDate && a.classId === c.id);
-                      const statusLabel = hasDoc ? '✓ Sudah' : ' Belum';
-                      return (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({classStudentCount} Siswa) - {statusLabel}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-blue-700 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-
-                {currentClass && (
-                  <div className="flex items-center gap-1 text-xs font-bold shrink-0 self-start sm:self-auto">
-                    {attendance.some((a) => a.date === selectedDate && a.classId === currentClass.id) ? (
-                      <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-lg flex items-center gap-1 border border-emerald-200 text-[11px]">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Sudah Diabsen ({formatIndonesianDate(selectedDate)})
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg flex items-center gap-1 border border-amber-200 text-[11px]">
-                        <AlertCircle className="w-3.5 h-3.5 text-amber-600" /> Belum Diabsen ({formatIndonesianDate(selectedDate)})
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
 

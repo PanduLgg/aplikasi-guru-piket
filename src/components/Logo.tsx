@@ -1,13 +1,27 @@
 import React from 'react';
 import logoImage from '../assets/images/logo.png';
+import { SchoolProfile, DEFAULT_SCHOOL_PROFILE } from '../types';
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg';
   layout?: 'horizontal' | 'vertical';
   className?: string;
+  schoolName?: string;
+  appTitle?: string;
+  schoolProfile?: SchoolProfile;
 }
 
-export const Logo: React.FC<LogoProps> = ({ size = 'md', layout = 'horizontal', className = '' }) => {
+export const Logo: React.FC<LogoProps> = ({ 
+  size = 'md', 
+  layout = 'horizontal', 
+  className = '',
+  schoolName,
+  appTitle,
+  schoolProfile
+}) => {
+  const displaySchoolName = schoolProfile?.schoolName || schoolName || DEFAULT_SCHOOL_PROFILE.schoolName;
+  const displayAppTitle = schoolProfile?.appTitle || appTitle || DEFAULT_SCHOOL_PROFILE.appTitle || 'SISTEM INFORMASI GURU PIKET & PRESENSI';
+
   const sizeClasses = {
     sm: 'h-8 sm:h-9',
     md: 'h-10 sm:h-12 md:h-14',
@@ -17,7 +31,7 @@ export const Logo: React.FC<LogoProps> = ({ size = 'md', layout = 'horizontal', 
   const emblem = (
     <img
       src={logoImage}
-      alt="Logo SMK Ekonomika"
+      alt={`Logo ${displaySchoolName}`}
       className="h-full w-auto object-contain max-h-full drop-shadow-sm"
     />
   );
@@ -30,10 +44,10 @@ export const Logo: React.FC<LogoProps> = ({ size = 'md', layout = 'horizontal', 
         </div>
         <div className="flex flex-col items-center leading-tight">
           <span className="font-black tracking-tight text-blue-950 text-base sm:text-lg md:text-xl font-sans uppercase">
-            SMK EKONOMIKA DEPOK
+            {displaySchoolName}
           </span>
           <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 tracking-wider uppercase mt-0.5">
-            SISTEM INFORMASI GURU PIKET & PRESENSI
+            {displayAppTitle}
           </span>
         </div>
       </div>
@@ -47,10 +61,10 @@ export const Logo: React.FC<LogoProps> = ({ size = 'md', layout = 'horizontal', 
       </div>
       <div className="flex flex-col leading-tight min-w-0 flex-1">
         <span className="font-black tracking-tight text-blue-950 text-xs sm:text-lg md:text-[22px] font-sans uppercase truncate sm:whitespace-normal">
-          SMK EKONOMIKA DEPOK
+          {displaySchoolName}
         </span>
         <span className="text-[9px] sm:text-[11px] font-bold text-slate-600 tracking-wider uppercase">
-          SISTEM INFORMASI GURU PIKET & PRESENSI
+          {displayAppTitle}
         </span>
       </div>
     </div>

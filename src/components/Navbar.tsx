@@ -6,16 +6,19 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { Logo } from './Logo';
-import { UserAccount, AcademicYearConfig } from '../types';
+import { UserAccount, AcademicYearConfig, SchoolProfile } from '../types';
 
 export type TabType = 
   | 'dashboard' 
   | 'absensi' 
   | 'izin_kbm' 
+  | 'rekap_izin_kbm'
+  | 'pelanggaran'
   | 'guru_absen'
   | 'rekap_harian' 
   | 'rekap_mingguan'
   | 'rekap_bulanan' 
+  | 'rekap_pelanggaran'
   | 'master_data' 
   | 'user_management'
   | 'panduan';
@@ -27,6 +30,7 @@ interface NavbarProps {
   currentUser: UserAccount | null;
   onLogout: () => void;
   academicConfig?: AcademicYearConfig;
+  schoolProfile?: SchoolProfile;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
@@ -35,7 +39,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   isOnline, 
   currentUser, 
   onLogout,
-  academicConfig = { academicYear: '2026/2027', semester: 'Ganjil' }
+  academicConfig = { academicYear: '2026/2027', semester: 'Ganjil' },
+  schoolProfile
 }) => {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -77,7 +82,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const isAbsensiActive = activeTab === 'absensi' || activeTab === 'izin_kbm';
-  const isRekapActive = activeTab === 'rekap_harian' || activeTab === 'rekap_mingguan' || activeTab === 'rekap_bulanan';
+  const isRekapActive = activeTab === 'rekap_harian' || activeTab === 'rekap_mingguan' || activeTab === 'rekap_bulanan' || activeTab === 'rekap_pelanggaran' || activeTab === 'rekap_izin_kbm';
   const isPengaturanActive = activeTab === 'master_data' || activeTab === 'user_management';
 
   return (
@@ -93,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => handleSelectTab('dashboard')} 
               className="cursor-pointer transition-opacity duration-150 hover:opacity-90"
             >
-              <Logo size="md" />
+              <Logo size="md" schoolProfile={schoolProfile} />
             </div>
           </div>
 
@@ -225,7 +230,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         : 'text-slate-700 hover:bg-slate-100 hover:text-blue-950'
                     }`}
                   >
-                    <span>Surat Izin KBM / Dispen</span>
+                    <span>Surat Izin KBM Siswa</span>
                     {activeTab === 'izin_kbm' && <span className="text-[10px] text-amber-400 font-black">Aktif</span>}
                   </button>
                 </div>
@@ -233,7 +238,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {/* 4. Rekap Dropdown */}
+          {/* 4. Pelanggaran & Poin Siswa (Dedicated Menu) */}
+          <button
+            onClick={() => handleSelectTab('pelanggaran')}
+            className={`px-3 py-1.5 rounded-md transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'pelanggaran'
+                ? 'bg-rose-900 text-white font-black shadow-xs'
+                : 'text-slate-700 hover:text-rose-900 hover:bg-rose-50'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
+            <span>Pelanggaran Siswa</span>
+          </button>
+
+          {/* 5. Rekap Dropdown */}
           <div 
             ref={rekapRef}
             className="relative"
@@ -257,7 +275,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Dropdown Card */}
             {openDropdown === 'rekap' && (
-              <div className="absolute top-full left-0 pt-1 w-52 z-50 animate-in fade-in duration-100">
+              <div className="absolute top-full left-0 pt-1 w-60 z-50 animate-in fade-in duration-100">
                 <div className="bg-white rounded-lg shadow-lg border border-slate-200 p-1 space-y-0.5 normal-case tracking-normal">
                   <button
                     onClick={() => handleSelectTab('rekap_harian')}
@@ -293,6 +311,35 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     <span>Rekap Bulanan Siswa</span>
                     {activeTab === 'rekap_bulanan' && <span className="text-[10px] text-amber-400 font-black">Aktif</span>}
+                  </button>
+
+                  <button
+                    onClick={() => handleSelectTab('rekap_izin_kbm')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-bold text-left transition-all cursor-pointer ${
+                      activeTab === 'rekap_izin_kbm'
+                        ? 'bg-blue-950 text-white font-extrabold'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-blue-950'
+                    }`}
+                  >
+                    <span>Rekap Izin KBM & Dispen</span>
+                    {activeTab === 'rekap_izin_kbm' && <span className="text-[10px] text-amber-400 font-black">Aktif</span>}
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
+                  <button
+                    onClick={() => handleSelectTab('rekap_pelanggaran')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-bold text-left transition-all cursor-pointer ${
+                      activeTab === 'rekap_pelanggaran'
+                        ? 'bg-rose-900 text-white font-extrabold'
+                        : 'text-rose-800 hover:bg-rose-50 hover:text-rose-950'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                      <span>Rekap Pelanggaran & Poin</span>
+                    </div>
+                    {activeTab === 'rekap_pelanggaran' && <span className="text-[10px] text-amber-300 font-black">Aktif</span>}
                   </button>
                 </div>
               </div>
@@ -417,6 +464,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               Absen Guru
             </button>
 
+            <button
+              onClick={() => handleSelectTab('pelanggaran')}
+              className={`w-full text-left px-3 py-2 rounded-md transition-all flex items-center justify-between ${
+                activeTab === 'pelanggaran' ? 'bg-rose-600 text-white font-black' : 'text-rose-300 hover:bg-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-rose-400" />
+                <span>Pelanggaran Siswa</span>
+              </div>
+              <span className="text-[10px] bg-rose-950 text-rose-300 px-1.5 py-0.5 rounded font-mono">Poin & Sanksi</span>
+            </button>
+
             <div className="pt-2 pb-1 border-t border-slate-800">
               <span className="px-3 text-[10px] uppercase text-slate-400 font-extrabold tracking-wider">
                 Absensi & Izin
@@ -469,6 +529,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 >
                   Rekap Bulanan Siswa
+                </button>
+                <button
+                  onClick={() => handleSelectTab('rekap_izin_kbm')}
+                  className={`w-full text-left px-3 py-2 rounded-md transition-all ${
+                    activeTab === 'rekap_izin_kbm' ? 'bg-amber-400 text-slate-950 font-black' : 'text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  Rekap Izin KBM & Dispen
+                </button>
+                <button
+                  onClick={() => handleSelectTab('rekap_pelanggaran')}
+                  className={`w-full text-left px-3 py-2 rounded-md transition-all ${
+                    activeTab === 'rekap_pelanggaran' ? 'bg-rose-600 text-white font-black' : 'text-rose-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Rekap Pelanggaran & Poin Siswa
                 </button>
               </div>
             </div>

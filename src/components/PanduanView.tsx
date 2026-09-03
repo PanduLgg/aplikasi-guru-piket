@@ -152,99 +152,94 @@ export const PanduanView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-blue-800/80 relative overflow-hidden">
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-black tracking-wider uppercase border border-amber-400/30">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Panduan Resmi Sistem</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Panduan Operasional Aplikasi Guru Piket
+      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 shadow-xs relative overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-2xl">
+            <span className="text-[11px] font-mono-num font-bold uppercase tracking-wider text-amber-400">
+              SMK EKONOMIKA DEPOK • DOKUMENTASI & PANDUAN SISTEM
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+              Panduan Operasional Guru Piket
             </h1>
-            <p className="text-xs sm:text-sm text-blue-200 leading-relaxed font-medium">
-              Petunjuk penggunaan lengkap, alur kerja harian, dan tata cara pengelolaan presensi siswa, catatan guru absen, serta pangkalan data sekolah SMK EKONOMIKA DEPOK.
+            <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed">
+              Petunjuk penggunaan lengkap, alur kerja harian, dan tata cara pengelolaan presensi siswa, catatan guru berhalangan hadir, serta pangkalan data sekolah.
             </p>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/15 text-xs space-y-1.5 shrink-0 max-w-xs">
-            <div className="flex items-center gap-2 text-amber-300 font-extrabold">
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 text-xs space-y-1 shrink-0 max-w-xs">
+            <div className="flex items-center gap-2 text-amber-400 font-bold">
               <Wifi className="w-4 h-4" />
               <span>Sinkronisasi Otomatis</span>
             </div>
-            <p className="text-blue-100 text-[11px] leading-tight">
-              Semua input data dari HP atau laptop Guru Piket tersimpan di Cloud Database Firestore secara real-time.
+            <p className="text-slate-300 text-[11px] leading-tight font-normal">
+              Seluruh data dari HP maupun laptop Guru Piket tersimpan di Cloud Database secara real-time.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Filter Tabs & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-          <button
-            onClick={() => setActiveCategory('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-              activeCategory === 'all'
-                ? 'bg-blue-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            Semua Panduan
-          </button>
-          <button
-            onClick={() => setActiveCategory('piket')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-              activeCategory === 'piket'
-                ? 'bg-blue-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            Dashboard & Bel
-          </button>
-          <button
-            onClick={() => setActiveCategory('absen_guru')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-              activeCategory === 'absen_guru'
-                ? 'bg-blue-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            Absen Guru
-          </button>
-          <button
-            onClick={() => setActiveCategory('absensi_siswa')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-              activeCategory === 'absensi_siswa'
-                ? 'bg-blue-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            Absensi Siswa & Izin
-          </button>
-          <button
-            onClick={() => setActiveCategory('rekap')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-              activeCategory === 'rekap'
-                ? 'bg-blue-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            Rekap Laporan
-          </button>
-          <button
-            onClick={() => setActiveCategory('admin')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-              activeCategory === 'admin'
-                ? 'bg-blue-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            Pengaturan Database
-          </button>
-        </div>
+      {/* Filter Tabs */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none bg-white p-2 rounded-2xl border border-slate-200 shadow-xs">
+        <button
+          onClick={() => setActiveCategory('all')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            activeCategory === 'all'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          Semua Panduan
+        </button>
+        <button
+          onClick={() => setActiveCategory('piket')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            activeCategory === 'piket'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          Dashboard & Bel
+        </button>
+        <button
+          onClick={() => setActiveCategory('absen_guru')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            activeCategory === 'absen_guru'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          Absen Guru
+        </button>
+        <button
+          onClick={() => setActiveCategory('absensi_siswa')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            activeCategory === 'absensi_siswa'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          Presensi Siswa & Izin
+        </button>
+        <button
+          onClick={() => setActiveCategory('rekap')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            activeCategory === 'rekap'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          Rekap Laporan
+        </button>
+        <button
+          onClick={() => setActiveCategory('admin')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            activeCategory === 'admin'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          Pengaturan Database
+        </button>
       </div>
 
       {/* Guide Cards */}
@@ -305,7 +300,7 @@ export const PanduanView: React.FC = () => {
       </div>
 
       {/* Checklist Ringkasan Alur Kerja Harian */}
-      <div className="bg-gradient-to-br from-slate-900 to-blue-950 text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-slate-800 space-y-4">
+      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-slate-800 space-y-4">
         <div className="flex items-center gap-2 text-amber-400 font-extrabold text-sm uppercase tracking-wider">
           <BookOpen className="w-5 h-5" />
           <span>Checklist Alur Kerja Harian Guru Piket (SMK EKONOMIKA DEPOK)</span>

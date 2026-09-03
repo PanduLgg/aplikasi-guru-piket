@@ -1,6 +1,6 @@
 {
   "name": "Aplikasi Guru Piket SMK EKONOMIKA DEPOK",
-  "description": "Sistem Manajemen Guru Piket, Absensi Siswa & Guru, Izin KBM, Rekap Harian, Mingguan, dan Bulanan untuk SMK EKONOMIKA DEPOK.",
+  "description": "Sistem Manajemen Guru Piket, Jadwal Pelajaran KBM Per Kelas, Absensi Siswa & Guru, Izin KBM, Pencatatan Pelanggaran & Poin Tata Tertib Siswa, serta Rekap Harian, Mingguan, dan Bulanan untuk SMK EKONOMIKA DEPOK.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

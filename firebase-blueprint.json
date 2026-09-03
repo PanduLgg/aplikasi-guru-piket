@@ -3,6 +3,7 @@
     "students": {
       "title": "Students",
       "description": "Daftar Siswa SMK EKONOMIKA DEPOK",
+      "type": "object",
       "properties": {
         "nis": { "type": "string" },
         "name": { "type": "string" },
@@ -15,6 +16,7 @@
     "classes": {
       "title": "Classes",
       "description": "Daftar Kelas di SMK EKONOMIKA DEPOK",
+      "type": "object",
       "properties": {
         "name": { "type": "string" },
         "grade": { "type": "string" },
@@ -25,16 +27,23 @@
     "teachers": {
       "title": "Teachers",
       "description": "Daftar Guru SMK EKONOMIKA DEPOK",
+      "type": "object",
       "properties": {
         "code": { "type": "string" },
         "name": { "type": "string" },
-        "subject": { "type": "string" }
+        "subject": { "type": "string" },
+        "colorPreset": { "type": "string" },
+        "textColor": { "type": "string" },
+        "bgColor": { "type": "string" },
+        "isRed": { "type": "boolean" },
+        "subjects": { "type": "array" }
       },
       "required": ["name"]
     },
     "attendance": {
       "title": "Attendance Records",
-      "description": "Catatan Absensi Siswa Harian",
+      "description": "Catatan Presensi Siswa Harian",
+      "type": "object",
       "properties": {
         "date": { "type": "string" },
         "classId": { "type": "string" },
@@ -47,7 +56,8 @@
     },
     "permits": {
       "title": "KBM Permits",
-      "description": "Izin Dispen & Pulang Siswa Saat KBM",
+      "description": "Surat Izin KBM & Dispensasi Siswa",
+      "type": "object",
       "properties": {
         "date": { "type": "string" },
         "studentName": { "type": "string" },
@@ -57,13 +67,15 @@
         "timeOut": { "type": "string" },
         "timeIn": { "type": "string" },
         "status": { "type": "string" },
-        "approvedBy": { "type": "string" }
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string" }
       },
       "required": ["date", "studentName", "className", "type", "reason"]
     },
     "absentTeachers": {
       "title": "Absent Teachers",
-      "description": "Catatan Guru Tidak Hadir",
+      "description": "Catatan Guru Berhalangan Hadir",
+      "type": "object",
       "properties": {
         "date": { "type": "string" },
         "teacherName": { "type": "string" },
@@ -71,9 +83,122 @@
         "className": { "type": "string" },
         "reason": { "type": "string" },
         "hasReplacementTask": { "type": "boolean" },
-        "taskDetail": { "type": "string" }
+        "taskDetail": { "type": "string" },
+        "createdAt": { "type": "string" }
       },
       "required": ["date", "teacherName", "subject", "className", "reason"]
+    },
+    "users": {
+      "title": "User Accounts",
+      "description": "Akun Otentikasi Pengguna Aplikasi",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "password": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "activeSessions": { "type": "array" }
+      },
+      "required": ["username", "password", "name", "role"]
+    },
+    "kbmSchedule": {
+      "title": "KBM Schedule",
+      "description": "Jadwal Jam KBM & Guru Piket Harian",
+      "type": "object",
+      "properties": {
+        "day": { "type": "string" },
+        "periodMinutes": { "type": "number" },
+        "totalPeriods": { "type": "number" },
+        "timeSlots": { "type": "array" },
+        "teachers": { "type": "array" }
+      },
+      "required": ["day"]
+    },
+    "scheduleMatrix": {
+      "title": "Schedule Matrix",
+      "description": "Matriks Kode Jadwal Pelajaran Per Hari dan Jam",
+      "type": "object",
+      "properties": {
+        "day": { "type": "string" },
+        "cells": { "type": "object" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["day", "cells"]
+    },
+    "teacherMappings": {
+      "title": "Teacher Mappings",
+      "description": "Pemetaan Nomor Kode Guru, Mapel, dan Inisial",
+      "type": "object",
+      "properties": {
+        "teacherNumber": { "type": "number" },
+        "teacherName": { "type": "string" },
+        "defaultSubject": { "type": "string" },
+        "isRed": { "type": "boolean" },
+        "textColor": { "type": "string" },
+        "bgColor": { "type": "string" },
+        "colorPreset": { "type": "string" },
+        "subjects": { "type": "array" }
+      },
+      "required": ["teacherNumber", "teacherName", "defaultSubject"]
+    },
+    "appConfig": {
+      "title": "App Configuration",
+      "description": "Konfigurasi Tahun Ajaran & Status Setup",
+      "type": "object",
+      "properties": {
+        "academicYear": { "type": "string" },
+        "semester": { "type": "string" },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/students" },
+      "description": "Koleksi data pokok siswa SMK Ekonomika Depok"
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/classes" },
+      "description": "Koleksi rombel kelas"
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/teachers" },
+      "description": "Koleksi data pokok guru pengajar"
+    },
+    "/attendance/{docId}": {
+      "schema": { "$ref": "#/entities/attendance" },
+      "description": "Catatan presensi harian per kelas (format docId: YYYY-MM-DD_classId)"
+    },
+    "/permits/{permitId}": {
+      "schema": { "$ref": "#/entities/permits" },
+      "description": "Catatan surat izin KBM dan dispensasi siswa"
+    },
+    "/absent_teachers/{id}": {
+      "schema": { "$ref": "#/entities/absentTeachers" },
+      "description": "Catatan guru berhalangan hadir beserta tugas"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/users" },
+      "description": "Akun login pengguna Guru Piket dan Super Admin"
+    },
+    "/kbm_schedule/{day}": {
+      "schema": { "$ref": "#/entities/kbmSchedule" },
+      "description": "Jadwal sesi KBM dan guru piket bertugas per hari"
+    },
+    "/schedule_matrix/{day}": {
+      "schema": { "$ref": "#/entities/scheduleMatrix" },
+      "description": "Matriks pemetaan kode guru per jam dan rombel"
+    },
+    "/teacher_mappings/{mappingId}": {
+      "schema": { "$ref": "#/entities/teacherMappings" },
+      "description": "Pemetaan kode 1-36 ke nama guru dan huruf mata pelajaran"
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/appConfig" },
+      "description": "Konfigurasi tahun ajaran dan status inisialisasi"
     }
   }
 }

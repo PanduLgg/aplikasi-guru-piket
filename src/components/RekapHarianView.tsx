@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher, PiketScheduleDay, UserAccount } from '../types';
+import { Student, ClassModel, Teacher, ClassAttendanceDoc, KBMPermit, AbsentTeacher, PiketScheduleDay, UserAccount, SchoolProfile } from '../types';
 import { addAbsentTeacher, updateAbsentTeacher, deleteAbsentTeacher } from '../lib/firebase';
 
 import { TabType } from './Navbar';
@@ -42,6 +42,7 @@ interface RekapHarianViewProps {
   piketSchedule?: Record<string, PiketScheduleDay>;
   currentUser?: UserAccount | null;
   setActiveTab: (tab: TabType, targetClassId?: string, targetDate?: string) => void;
+  schoolProfile?: SchoolProfile;
 }
 
 export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
@@ -53,7 +54,8 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
   absentTeachers,
   piketSchedule,
   currentUser,
-  setActiveTab
+  setActiveTab,
+  schoolProfile
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'siswa_absen' | 'status_kelas' | 'guru_absen'>('siswa_absen');
   const [searchTerm, setSearchTerm] = useState('');
@@ -307,21 +309,49 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
 
     const workbook = XLSX.utils.book_new();
 
-    const wsStudents = XLSX.utils.json_to_sheet(studentRows.length > 0 ? studentRows : [{ 'STATUS': 'Tidak ada siswa tidak hadir' }]);
+    
+    const schoolNameKop = (schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK').toUpperCase();
+    const schoolAddressKop = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+    const postalCodeKop = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+    const schoolPhoneKop = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+    const schoolEmailKop = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+    const contactLineKop = [schoolAddressKop, postalCodeKop, schoolPhoneKop, schoolEmailKop].filter(Boolean).join(' | ');
+    
+    const kopRows = [
+      [schoolProfile?.letterheadSubHeader?.toUpperCase() || ''],
+      [schoolProfile?.branchOfficeName?.toUpperCase() || ''],
+      [schoolNameKop],
+      [contactLineKop],
+      [''],
+      [`LAPORAN REKAPITULASI HARIAN ${dateFormatted}`]
+    ].filter(row => row[0] !== '');
+
+    const createSheetWithKop = (data) => {
+      const ws = XLSX.utils.json_to_sheet([]);
+      XLSX.utils.sheet_add_aoa(ws, kopRows, { origin: 'A1' });
+      XLSX.utils.sheet_add_json(ws, data, { origin: 'A' + (kopRows.length + 2), skipHeader: false });
+      return ws;
+    };
+
+    const wsStudents = createSheetWithKop(studentRows.length > 0 ? studentRows : [{ 'STATUS': 'Tidak ada siswa tidak hadir' }]);
+    const wsTeachers = createSheetWithKop(teacherRows.length > 0 ? teacherRows : [{ 'STATUS': 'Tidak ada guru tidak hadir' }]);
+    const wsClasses = createSheetWithKop(classRows);
+
     wsStudents['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 12 }, { wch: 28 }, { wch: 12 }, { wch: 12 }, { wch: 40 }];
     XLSX.utils.book_append_sheet(workbook, wsStudents, 'Siswa Tidak Masuk');
 
-    const wsTeachers = XLSX.utils.json_to_sheet(teacherRows.length > 0 ? teacherRows : [{ 'STATUS': 'Tidak ada guru tidak hadir' }]);
+    
     wsTeachers['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 28 }, { wch: 22 }, { wch: 14 }, { wch: 15 }, { wch: 20 }, { wch: 12 }, { wch: 40 }];
     XLSX.utils.book_append_sheet(workbook, wsTeachers, 'Guru Tidak Hadir');
 
-    const wsClasses = XLSX.utils.json_to_sheet(classRows);
+    
     wsClasses['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 20 }, { wch: 25 }];
     XLSX.utils.book_append_sheet(workbook, wsClasses, 'Status Presensi Kelas');
 
+    const schoolClean = (schoolProfile?.schoolName || 'SMK_Ekonomika').replace(/\s+/g, '_');
     XLSX.writeFile(
       workbook,
-      `Rekap_Harian_Piket_SMK_Ekonomika_${selectedDate}.xlsx`
+      `Rekap_Harian_Piket_${schoolClean}_${selectedDate}.xlsx`
     );
   };
 
@@ -334,28 +364,71 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
     });
 
     const dateFormatted = formatIndonesianDate(selectedDate);
+    const schoolName = (schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK').toUpperCase();
+    const schoolAddress = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+    const postalCode = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+    const schoolPhone = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+    const schoolEmail = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+    const contactLine = [schoolAddress, postalCode, schoolPhone, schoolEmail].filter(Boolean).join(' | ');
+    const city = schoolProfile?.city || 'Depok';
+    const headmasterName = schoolProfile?.headmasterName || 'Kepala Sekolah';
+    const headmasterNip = schoolProfile?.headmasterNip || '-';
+    const letterheadSubHeader = schoolProfile?.letterheadSubHeader || '';
+    const branchOfficeName = schoolProfile?.branchOfficeName || '';
+
+    let currentY = 14;
+
+    if (schoolProfile?.logoUrl) {
+      try {
+        const imgType = schoolProfile.logoUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+        doc.addImage(schoolProfile.logoUrl, imgType, 15, 10, 22, 22);
+      } catch (e) {
+        console.warn('Failed to add logo to PDF', e);
+      }
+    }
 
     // Header KOP Surat
+    if (letterheadSubHeader) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(letterheadSubHeader.toUpperCase(), 105, currentY, { align: 'center' });
+      currentY += 4;
+    }
+    if (branchOfficeName) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text(branchOfficeName.toUpperCase(), 105, currentY, { align: 'center' });
+      currentY += 4;
+    }
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
-    doc.text('SMK EKONOMIKA DEPOK', 105, 15, { align: 'center' });
+    doc.text(schoolName, 105, currentY, { align: 'center' });
+    currentY += 5;
 
-    doc.setFontSize(10);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('LAPORAN REKAPITULASI HARIAN GURU PIKET', 105, currentY, { align: 'center' });
+    currentY += 5;
+    
+    doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
-    doc.text('LAPORAN REKAPITULASI HARIAN GURU PIKET', 105, 21, { align: 'center' });
-    doc.text('Jl. Raya Sawangan No. 12, Depok, Jawa Barat | Telp: (021) 7751234', 105, 26, { align: 'center' });
+    doc.text(contactLine.substring(0, 110), 105, currentY, { align: 'center' });
+    currentY += 3;
 
     doc.setLineWidth(0.5);
-    doc.line(15, 29, 195, 29);
+    doc.line(15, currentY, 195, currentY);
     doc.setLineWidth(0.2);
-    doc.line(15, 30, 195, 30);
+    doc.line(15, currentY + 1, 195, currentY + 1);
+    currentY += 6;
 
     // Meta Title
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text(`REKAPITULASI PIKET HARI: ${dateFormatted.toUpperCase()}`, 105, 37, { align: 'center' });
+    doc.setFontSize(10);
+    doc.text(`REKAPITULASI PIKET HARI: ${dateFormatted.toUpperCase()}`, 105, currentY, { align: 'center' });
+    currentY += 7;
 
-    let startY = 44;
+    let startY = currentY;
 
     // Section 0: Petugas Piket Hari Ini
     if (dutyTeachersList.length > 0) {
@@ -484,19 +557,23 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.text('Mengetahui,', 25, startY);
-    doc.text('Kepala SMK Ekonomika Depok', 25, startY + 5);
-    doc.text('......................................................', 25, startY + 25);
+    doc.text(`Kepala ${schoolProfile?.schoolName || 'SMK Ekonomika Depok'}`, 25, startY + 5);
+    doc.text(headmasterName, 25, startY + 23);
+    doc.text(`NIP: ${headmasterNip}`, 25, startY + 28);
 
-    doc.text(`Depok, ${dateFormatted}`, 135, startY);
+    doc.text(`${city}, ${dateFormatted}`, 135, startY);
     doc.text('Guru Piket Bertugas,', 135, startY + 5);
-    doc.text('......................................................', 135, startY + 25);
+    const piketSigner = dutyTeachersList.length > 0 ? dutyTeachersList[0] : (currentUser?.name || 'Petugas Guru Piket');
+    doc.text(piketSigner, 135, startY + 23);
+    doc.text('NIP: -', 135, startY + 28);
 
     doc.save(`Laporan_Piket_Harian_${selectedDate}.pdf`);
   };
 
   // EXPORT 3: COPY FOR GOOGLE SPREADSHEET (TSV)
   const handleCopyForGoogleSheets = () => {
-    let tsv = `LAPORAN REKAPITULASI HARIAN GURU PIKET - SMK EKONOMIKA DEPOK\n`;
+    const sName = schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK';
+    let tsv = `LAPORAN REKAPITULASI HARIAN GURU PIKET - ${sName.toUpperCase()}\n`;
     tsv += `Hari & Tanggal: ${formatIndonesianDate(selectedDate)}\n\n`;
 
     tsv += `I. DAFTAR SISWA TIDAK MASUK & DISPENSASI\n`;
@@ -532,48 +609,48 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-blue-800/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <ClipboardList className="w-6 h-6 text-amber-400 shrink-0" />
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Rekap Harian Guru Piket
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-blue-200 max-w-2xl">
+      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-7 border border-slate-800 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden max-w-full">
+        <div className="space-y-1.5 max-w-2xl">
+          <span className="text-[11px] font-mono-num font-bold uppercase tracking-wider text-amber-400">
+            {schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK'} • REKAPITULASI HARIAN
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Rekap Harian Guru Piket
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed">
             Ringkasan rekapitulasi harian absensi siswa per kelas, status kehadiran seluruh kelas, dan catatan guru berhalangan hadir pada tanggal piket bertugas.
           </p>
         </div>
 
         {/* Date Selector & Sub-tab Pills */}
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 bg-white/10 px-3.5 py-2 rounded-xl border border-white/20 text-xs text-white">
-            <Calendar className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="font-bold hidden sm:inline">Tanggal Tugas:</span>
+          <div className="flex items-center gap-2 bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-700 text-xs text-white">
+            <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="font-semibold text-slate-300 hidden sm:inline">Tanggal Tugas:</span>
             <input 
               type="date" 
               value={selectedDate} 
               onChange={(e) => { setSelectedDate(e.target.value); setDutyDate(e.target.value); }} 
-              className="bg-white text-slate-900 px-2.5 py-1 rounded-lg text-xs font-bold border-none outline-hidden cursor-pointer" 
+              className="bg-slate-900 text-amber-400 px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-700 outline-hidden cursor-pointer" 
             />
             {selectedDate !== todayStr && (
               <button 
                 type="button"
                 onClick={() => { setSelectedDate(todayStr); setDutyDate(todayStr); }} 
-                className="px-2 py-1 bg-amber-400 text-slate-950 font-extrabold rounded-md text-[11px] hover:bg-amber-300 cursor-pointer"
+                className="px-2 py-1 bg-amber-400 text-slate-950 font-bold rounded-md text-[11px] hover:bg-amber-300 transition-colors cursor-pointer"
               >
                 Hari Ini
               </button>
             )}
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md p-1.5 rounded-2xl border border-white/15 flex flex-wrap items-center gap-1">
+          <div className="bg-slate-800 p-1.5 rounded-xl border border-slate-700 flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setActiveSubTab('siswa_absen')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeSubTab === 'siswa_absen'
                   ? 'bg-amber-400 text-slate-950 shadow-xs'
-                  : 'text-white hover:bg-white/10'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
               }`}
             >
               Siswa Tidak Masuk ({nonPresentList.length})
@@ -581,10 +658,10 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
 
             <button
               onClick={() => setActiveSubTab('status_kelas')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeSubTab === 'status_kelas'
                   ? 'bg-amber-400 text-slate-950 shadow-xs'
-                  : 'text-white hover:bg-white/10'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
               }`}
             >
               Status Kelas ({activeAttendanceDocs.length}/{classes.length})
@@ -592,10 +669,10 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
 
             <button
               onClick={() => setActiveSubTab('guru_absen')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeSubTab === 'guru_absen'
                   ? 'bg-amber-400 text-slate-950 shadow-xs'
-                  : 'text-white hover:bg-white/10'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
               }`}
             >
               Guru Tidak Hadir ({activeAbsentTeachers.length})
@@ -605,7 +682,7 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
       </div>
 
       {/* Persistence & Automatic Daily Reset Notice Banner */}
-      <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-blue-950 border border-emerald-500/40 rounded-2xl p-4 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+      <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl p-4 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="p-2 bg-emerald-500/20 text-emerald-300 rounded-xl border border-emerald-500/30 shrink-0">
             <Database className="w-5 h-5" />
@@ -665,7 +742,7 @@ export const RekapHarianView: React.FC<RekapHarianViewProps> = ({
           <div className="flex items-center gap-1">
             <button
               onClick={handleCopyForGoogleSheets}
-              className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer active:scale-95"
               title="Salin data tabel rekap harian ke Clipboard untuk di-Paste (Ctrl+V) di Google Spreadsheet"
             >
               <Copy className="w-4 h-4" />

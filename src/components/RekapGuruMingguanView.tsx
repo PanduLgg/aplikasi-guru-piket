@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import { AbsentTeacher, Teacher, ClassModel } from '../types';
+import { AbsentTeacher, Teacher, ClassModel, SchoolProfile } from '../types';
 import { Pagination } from './Pagination';
 import { formatDayShortDate, formatIndonesianDate } from '../utils/date';
 
@@ -16,6 +16,7 @@ interface RekapGuruMingguanViewProps {
   absentTeachers: AbsentTeacher[];
   teachers: Teacher[];
   classes: ClassModel[];
+  schoolProfile?: SchoolProfile;
 }
 
 export interface TeacherWeeklySession {
@@ -42,7 +43,8 @@ export interface TeacherWeeklyStat {
 export const RekapGuruMingguanView: React.FC<RekapGuruMingguanViewProps> = ({
   absentTeachers,
   teachers,
-  classes
+  classes,
+  schoolProfile
 }) => {
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
@@ -189,7 +191,28 @@ export const RekapGuruMingguanView: React.FC<RekapGuruMingguanViewProps> = ({
       'RINCIAN TANGGAL & KELAS': stat.sessions.map(s => `${s.date} (${s.className} - ${s.reason})`).join('; ')
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(dataRows);
+    
+      // Inject Kop Surat
+      const schoolNameKop = (schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK').toUpperCase();
+      const schoolAddressKop = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+      const postalCodeKop = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+      const schoolPhoneKop = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+      const schoolEmailKop = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+      const contactLineKop = [schoolAddressKop, postalCodeKop, schoolPhoneKop, schoolEmailKop].filter(Boolean).join(' | ');
+      
+      const kopRows = [
+        [schoolProfile?.letterheadSubHeader?.toUpperCase() || ''],
+        [schoolProfile?.branchOfficeName?.toUpperCase() || ''],
+        [schoolNameKop],
+        [contactLineKop],
+        [''],
+        ['LAPORAN DATA REKAPITULASI']
+      ].filter(row => row[0] !== '');
+
+      const worksheet = XLSX.utils.json_to_sheet([]);
+      XLSX.utils.sheet_add_aoa(worksheet, kopRows, { origin: 'A1' });
+      XLSX.utils.sheet_add_json(worksheet, dataRows, { origin: 'A' + (kopRows.length + 2), skipHeader: false });
+  
     worksheet['!cols'] = [
       { wch: 5 },  // NO
       { wch: 28 }, // NAMA GURU
@@ -220,31 +243,77 @@ export const RekapGuruMingguanView: React.FC<RekapGuruMingguanViewProps> = ({
     });
 
     // KOP Surat
+    const schoolName = (schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK').toUpperCase();
+    const schoolAddress = schoolProfile?.address || 'Jl. Raya Sawangan No. 34, Depok, Jawa Barat';
+    const postalCode = schoolProfile?.postalCode ? `Kode Pos ${schoolProfile.postalCode}` : '';
+    const schoolPhone = schoolProfile?.phone ? `Telp: ${schoolProfile.phone}` : '';
+    const schoolEmail = schoolProfile?.email ? `Email: ${schoolProfile.email}` : '';
+    const contactLine = [schoolAddress, postalCode, schoolPhone, schoolEmail].filter(Boolean).join(' | ');
+    const city = schoolProfile?.city || 'Depok';
+    const headmaster = schoolProfile?.headmasterName || 'Kepala Sekolah';
+    const piketLeader = schoolProfile?.piketLeaderName || 'Koordinator Guru Piket';
+    const headmasterNip = schoolProfile?.headmasterNip || '-';
+    
+    const letterheadSubHeader = schoolProfile?.letterheadSubHeader || '';
+    const branchOfficeName = schoolProfile?.branchOfficeName || '';
+    let currentY = 14;
+
+    if (schoolProfile?.logoUrl) {
+      try {
+        const imgType = schoolProfile.logoUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+        doc.addImage(schoolProfile.logoUrl, imgType, 15, 10, 22, 22);
+      } catch (e) {
+        console.warn('Failed to add logo to PDF', e);
+      }
+    }
+
+    if (letterheadSubHeader) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(letterheadSubHeader.toUpperCase(), 105, currentY, { align: 'center' });
+      currentY += 4;
+    }
+    if (branchOfficeName) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text(branchOfficeName.toUpperCase(), 105, currentY, { align: 'center' });
+      currentY += 4;
+    }
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
-    doc.text('SMK EKONOMIKA DEPOK', 105, 15, { align: 'center' });
+    doc.text(schoolName, 105, currentY, { align: 'center' });
+    currentY += 5;
 
-    doc.setFontSize(10);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('SISTEM INFORMASI REKAPITULASI KETIDAKHADIRAN GURU PIKET MINGGUAN', 105, currentY, { align: 'center' });
+    currentY += 5;
+    
+    doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
-    doc.text('SISTEM INFORMASI REKAPITULASI KETIDAKHADIRAN GURU PIKET MINGGUAN', 105, 21, { align: 'center' });
-    doc.text('Jl. Raya Sawangan No. 12, Depok, Jawa Barat | Telp: (021) 7751234', 105, 26, { align: 'center' });
+    doc.text(contactLine.substring(0, 110), 105, currentY, { align: 'center' });
+    currentY += 3;
 
     doc.setLineWidth(0.5);
-    doc.line(15, 29, 195, 29);
+    doc.line(15, currentY, 195, currentY);
     doc.setLineWidth(0.2);
-    doc.line(15, 30, 195, 30);
+    doc.line(15, currentY + 1, 195, currentY + 1);
+    currentY += 8;
 
     // Title
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text(`LAPORAN KETIDAKHADIRAN GURU MINGGUAN`, 105, 38, { align: 'center' });
+    doc.setFontSize(11);
+    doc.text(`LAPORAN KETIDAKHADIRAN GURU MINGGUAN`, 105, currentY, { align: 'center' });
+    currentY += 6;
     
-    doc.setFontSize(10);
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Periode: ${currentWeekObj.label} (${selectedYear})`, 105, 44, { align: 'center' });
+    doc.text(`Periode: ${currentWeekObj.label} (${selectedYear})`, 105, currentY, { align: 'center' });
+    currentY += 6;
 
     // Table Header
-    let startY = 50;
+    let startY = currentY;
     doc.setFillColor(30, 41, 59);
     doc.rect(15, startY, 180, 8, 'F');
     doc.setTextColor(255, 255, 255);
@@ -306,12 +375,14 @@ export const RekapGuruMingguanView: React.FC<RekapGuruMingguanViewProps> = ({
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.text('Mengetahui,', 25, startY);
-    doc.text('Kepala SMK Ekonomika Depok', 25, startY + 5);
-    doc.text('......................................................', 25, startY + 25);
+    doc.text(`Kepala ${schoolName}`, 25, startY + 5);
+    doc.text(headmaster, 25, startY + 23);
+    doc.text(`NIP: ${headmasterNip}`, 25, startY + 28);
 
-    doc.text('Depok, ' + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), 140, startY);
+    doc.text(`${city}, ` + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }), 140, startY);
     doc.text('Koordinator Guru Piket', 140, startY + 5);
-    doc.text('......................................................', 140, startY + 25);
+    doc.text(piketLeader, 140, startY + 23);
+    doc.text('NIP: -', 140, startY + 28);
 
     doc.save(`Rekap_Guru_Mingguan_${monthLabel}_W${selectedWeek}_${selectedYear}.pdf`);
   };
@@ -339,7 +410,7 @@ export const RekapGuruMingguanView: React.FC<RekapGuruMingguanViewProps> = ({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-              SMK EKONOMIKA DEPOK • REKAP GURU PIKET
+              {schoolProfile?.schoolName || 'SMK EKONOMIKA DEPOK'} • REKAP GURU PIKET
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
